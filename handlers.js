@@ -2,6 +2,7 @@ const fs = require('fs-extra');
 const path = require('path');
 const config = require('./config');
 const { jidNormalizedUser } = require('@whiskeysockets/baileys');
+const { getSection, saveSection, onSync } = require('./lib/dbSync');
 
 // --- ⚙️ DYNAMIC PLUGIN ENGINE ---
 const commands = new Map();
@@ -77,30 +78,29 @@ const collectNumbers = (jids) => {
 };
 
 // ==========================================
-// 💡 LIGHTWEIGHT JSON DATABASE (RAM Friendly)
+// 💾 UNIFIED JSON DATABASE (nora_database.json + MongoDB)
 // ==========================================
-const dbPath = path.join(__dirname, 'nora_db.json');
+const noraData = getSection('nora_db', { bannedUsers: [], sudoUsers: [] });
+global.bannedUsers = Array.isArray(noraData.bannedUsers) ? noraData.bannedUsers.map(cleanDigits).filter(Boolean) : [];
+global.sudoUsers = Array.isArray(noraData.sudoUsers) ? noraData.sudoUsers.map(cleanDigits).filter(Boolean) : [];
 
-if (fs.existsSync(dbPath)) {
-    const data = fs.readJSONSync(dbPath);
-    global.bannedUsers = Array.isArray(data.bannedUsers) ? data.bannedUsers.map(cleanDigits).filter(Boolean) : [];
-    global.sudoUsers = Array.isArray(data.sudoUsers) ? data.sudoUsers.map(cleanDigits).filter(Boolean) : [];
-} else {
-    global.bannedUsers = [];
-    global.sudoUsers = [];
-    fs.writeJSONSync(dbPath, { bannedUsers: [], sudoUsers: [] });
-}
+onSync('nora_db', (fresh) => {
+    if (fresh && typeof fresh === 'object') {
+        global.bannedUsers = Array.isArray(fresh.bannedUsers) ? fresh.bannedUsers.map(cleanDigits).filter(Boolean) : [];
+        global.sudoUsers = Array.isArray(fresh.sudoUsers) ? fresh.sudoUsers.map(cleanDigits).filter(Boolean) : [];
+    }
+});
 
 global.saveDB = () => {
     global.bannedUsers = (global.bannedUsers || []).map(cleanDigits).filter(Boolean);
     global.sudoUsers = (global.sudoUsers || []).map(cleanDigits).filter(Boolean);
-    fs.writeJSONSync(dbPath, { bannedUsers: global.bannedUsers, sudoUsers: global.sudoUsers }, { spaces: 2 });
+    saveSection('nora_db', { bannedUsers: global.bannedUsers, sudoUsers: global.sudoUsers });
 };
 // ==========================================
 
 // --- 🚀 MAIN HANDLER EXPORT ---
 module.exports = async (sock, chatUpdate) => {
-    const { messages, type } = chatUpdate;
+    const { messages } = chatUpdate;
     if (!messages || messages.length === 0) return;
 
     const msg = messages[0];
@@ -171,7 +171,6 @@ module.exports = async (sock, chatUpdate) => {
 
     const senderNumber = cleanDigits(bestJid) || candidateIds[0] || '';
     const rawNumber    = cleanDigits(msg.key.participant || msg.key.participantPn || msg.key.remoteJid || '');
-    const chatNumber   = cleanDigits(from);
 
     const ownerClean = cleanDigits(config.ownerNumber);
     const sudoCleanList = Array.isArray(global.sudoUsers)
@@ -259,14 +258,14 @@ module.exports = async (sock, chatUpdate) => {
         }
     }
 
-    // 🎮 Plugin `before` hooks (Scramble, Quiz reply handlers)
+    // 🎮 Plugin `before` hooks (Scramble, Quiz, Pokebattle reply handlers)
     if (!isCmd) {
         if (activeSettings.mode === 'private' && !isOwner) return;
         for (const plugin of new Set(commands.values())) {
             if (typeof plugin.before === 'function') {
                 try {
                     const handled = await plugin.before(sock, msg, {
-                        reply, activeSettings, commands, from, sender, senderNumber, isOwner, isSudo, config, footerText
+                        reply, activeSettings, commands, from, sender, senderNumber, isOwner, isDirectOwner, isSudo, config, footerText
                     });
                     if (handled) return;
                 } catch (err) {
@@ -288,7 +287,7 @@ module.exports = async (sock, chatUpdate) => {
     if (commands.has(cmd)) {
         try {
             await commands.get(cmd).execute(sock, msg, args, {
-                reply, prefix: usedPrefix, activeSettings, commands, from, sender, senderNumber, isOwner, isSudo, config, footerText
+                reply, prefix: usedPrefix, activeSettings, commands, from, sender, senderNumber, isOwner, isDirectOwner, isSudo, config, footerText
             });
         } catch (err) {
             console.error(`❌ Error in plugin ${cmd}:`, err);
