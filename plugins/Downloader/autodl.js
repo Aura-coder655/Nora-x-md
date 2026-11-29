@@ -5,21 +5,36 @@ const API_BASE = 'https://kiraxmd-api.onrender.com';
 const NORA_FOOTER = '\n\n_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ x ᴍᴅ_';
 
 // 💾 Unified DB (nora_database.json + MongoDB)
-let dlCfg = getSection('autodl', { enabled: false, mode: 'all' });
-if (typeof dlCfg.enabled !== 'boolean') dlCfg.enabled = false;
-if (!['all', 'dms', 'groups'].includes(dlCfg.mode)) dlCfg.mode = 'all';
+const DEFAULT_DL = {
+    allDms: false,
+    allGroups: false,
+    chats: [] // Specific chat/group JIDs where ".autodl on" was run
+};
+
+let dlCfg = Object.assign({}, DEFAULT_DL, getSection('autodl', DEFAULT_DL));
+if (!Array.isArray(dlCfg.chats)) dlCfg.chats = [];
 
 onSync('autodl', (fresh) => {
     if (fresh && typeof fresh === 'object') {
         dlCfg = {
-            enabled: Boolean(fresh.enabled),
-            mode: ['all', 'dms', 'groups'].includes(fresh.mode) ? fresh.mode : 'all'
+            allDms: Boolean(fresh.allDms),
+            allGroups: Boolean(fresh.allGroups),
+            chats: Array.isArray(fresh.chats) ? fresh.chats : []
         };
     }
 });
 
 function saveCfg() {
     saveSection('autodl', dlCfg);
+}
+
+function isEnabledForChat(from) {
+    if (!from || from === 'status@broadcast') return false;
+    if (dlCfg.chats.includes(from)) return true;
+    const isGroup = from.endsWith('@g.us');
+    if (isGroup && dlCfg.allGroups) return true;
+    if (!isGroup && dlCfg.allDms) return true;
+    return false;
 }
 
 function unwrapMsg(m) {
@@ -85,7 +100,7 @@ const PLATFORMS = [
         regex: /https?:\/\/(?:www\.)?(?:snapchat\.com\/(?:spotlight|t|add)\/\S+|t\.snapchat\.com\/\S+)/i,
         cmdAliases: ['snap', 'snapchat', 'snapdl'],
         apiPath: '/api/snapchat?url=',
-        future: true // Change to false once Snap API/plugin is live
+        future: true // Flip to false once Snap API/plugin is ready
     }
 ];
 
@@ -129,18 +144,14 @@ module.exports = [
     {
         command: 'autodl',
         aliases: ['adl', 'autodownload'],
-        category: 'download',
+        category: 'downloader',
 
-        // 🤖 Auto-detect links in messages
+        // 🤖 Auto-detect links in messages (including fromMe)
         async before(sock, msg, extra = {}) {
-            if (!dlCfg.enabled || msg.key.fromMe) return false;
+            if (msg?.key?.id && String(msg.key.id).startsWith('BAE5')) return false;
 
-            const from = msg.key.remoteJid;
-            if (!from || from === 'status@broadcast') return false;
-
-            const isGroup = from.endsWith('@g.us');
-            if (dlCfg.mode === 'dms' && isGroup) return false;
-            if (dlCfg.mode === 'groups' && !isGroup) return false;
+            const from = msg?.key?.remoteJid;
+            if (!isEnabledForChat(from)) return false;
 
             const text = extractText(msg);
             if (!text || !text.includes('http')) return false;
@@ -160,29 +171,35 @@ module.exports = [
             if (!matchedPlatform || !matchedUrl) return false;
             if (isDuplicate(from, matchedUrl)) return false;
 
-            // 1️⃣ Try delegating to an existing installed downloader plugin first
+            // 1️⃣ Delegate to an existing installed downloader plugin if present
             const cmds = extra.commands;
             if (cmds && typeof cmds.get === 'function') {
                 for (const alias of matchedPlatform.cmdAliases) {
                     const plugin = cmds.get(alias);
                     if (plugin && typeof plugin.execute === 'function') {
-                        await plugin.execute(sock, msg, [matchedUrl], {
-                            ...extra,
-                            prefix: extra.prefix || '.'
-                        });
-                        return true;
+                        await sock.sendMessage(from, { react: { text: '📥', key: msg.key } }).catch(() => {});
+                        try {
+                            await plugin.execute(sock, msg, [matchedUrl], {
+                                ...extra,
+                                prefix: extra.prefix || '.'
+                            });
+                            await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+                            return true;
+                        } catch {
+                            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+                            return false;
+                        }
                     }
                 }
             }
 
-            // Skip silently if marked future and no plugin exists yet
             if (matchedPlatform.future) return false;
 
             // 2️⃣ Direct API Fallback
             try {
-                await sock.sendMessage(from, { react: { text: '📥', key: msg.key } });
+                await sock.sendMessage(from, { react: { text: '📥', key: msg.key } }).catch(() => {});
                 await fallbackApiDownload(sock, msg, from, matchedPlatform, matchedUrl);
-                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
                 return true;
             } catch {
                 await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
@@ -190,56 +207,64 @@ module.exports = [
             }
         },
 
-        // ⚙️ Control Command: .autodl on / off / dms / groups
+        // ⚙️ Control Command: .autodl on | .autodl on groups | .autodl on dms | .autodl off
         async execute(sock, msg, args, { reply, isOwner, prefix }) {
             if (!isOwner) return reply('⚠️ *ᴏɴʟʏ ᴏᴡɴᴇʀ / ꜱᴜᴅᴏ ᴄᴀɴ ᴄᴏɴꜰɪɢᴜʀᴇ ᴀᴜᴛᴏ-ᴅʟ!*');
 
+            const from = msg.key.remoteJid;
             const tokens = args.map(a => a.toLowerCase());
             const p = prefix || '.';
 
             if (!tokens.length || tokens[0] === 'status') {
-                const modeLabel = dlCfg.mode === 'all' ? 'DMs & GROUPS' : dlCfg.mode.toUpperCase();
+                const hereActive = isEnabledForChat(from);
                 return reply(
                     `*📥 ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ ꜱᴛᴀᴛᴜꜱ*\n` +
-                    `• *ꜱᴛᴀᴛᴇ:* ${dlCfg.enabled ? 'ON ✅' : 'OFF ❌'}\n` +
-                    `• *ꜱᴄᴏᴘᴇ:* ${modeLabel}\n` +
-                    `• *ᴘʟᴀᴛꜰᴏʀᴍꜱ:* TT, FB, Insta, YT, X/Twitter, Threads _(Snap ready)_\n\n` +
+                    `• *ʜᴇʀᴇ:* ${hereActive ? 'ON ✅' : 'OFF ❌'}\n` +
+                    `• *ᴀʟʟ ɢʀᴏᴜᴘꜱ:* ${dlCfg.allGroups ? 'ON ✅' : 'OFF ❌'}\n` +
+                    `• *ᴀʟʟ ᴅᴍꜱ:* ${dlCfg.allDms ? 'ON ✅' : 'OFF ❌'}\n` +
+                    `• *ꜱᴘᴇᴄɪꜰɪᴄ ᴄʜᴀᴛꜱ:* ${dlCfg.chats.length}\n\n` +
                     `_Usage:_\n` +
-                    `• \`${p}autodl on\` — Enable everywhere\n` +
-                    `• \`${p}autodl on dms\` — DMs only\n` +
-                    `• \`${p}autodl on groups\` — Groups only\n` +
-                    `• \`${p}autodl off\` — Disable`
+                    `• \`${p}autodl on\` — ON for this chat/group only\n` +
+                    `• \`${p}autodl on groups\` — ON for all groups\n` +
+                    `• \`${p}autodl on dms\` — ON for all DMs\n` +
+                    `• \`${p}autodl off\` — OFF here (or \`${p}autodl off all\`)`
                 );
             }
 
             if (tokens.includes('off')) {
-                dlCfg.enabled = false;
+                if (tokens.includes('all')) {
+                    dlCfg.allDms = false;
+                    dlCfg.allGroups = false;
+                    dlCfg.chats = [];
+                    saveCfg();
+                    return reply('❌ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ ᴛᴜʀɴᴇᴅ ᴏꜰꜰ ᴇᴠᴇʀʏᴡʜᴇʀᴇ!*');
+                }
+                dlCfg.chats = dlCfg.chats.filter(j => j !== from);
+                if (from.endsWith('@g.us')) dlCfg.allGroups = false;
+                else dlCfg.allDms = false;
                 saveCfg();
-                return reply('❌ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ ᴅɪꜱᴀʙʟᴇᴅ!*');
-            }
-
-            if (tokens.includes('dms') || tokens.includes('dm')) {
-                dlCfg.enabled = true;
-                dlCfg.mode = 'dms';
-                saveCfg();
-                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**DMs ONLY**)');
+                return reply('❌ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ ᴏꜰꜰ ꜰᴏʀ ᴛʜɪꜱ ᴄʜᴀᴛ!*');
             }
 
             if (tokens.includes('groups') || tokens.includes('group')) {
-                dlCfg.enabled = true;
-                dlCfg.mode = 'groups';
+                dlCfg.allGroups = true;
                 saveCfg();
-                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**GROUPS ONLY**)');
+                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**ALL GROUPS**)');
             }
 
-            if (tokens.includes('on') || tokens.includes('all')) {
-                dlCfg.enabled = true;
-                dlCfg.mode = 'all';
+            if (tokens.includes('dms') || tokens.includes('dm')) {
+                dlCfg.allDms = true;
                 saveCfg();
-                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**DMs & GROUPS**)');
+                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**ALL DMs**)');
             }
 
-            return reply(`⚠️ *Invalid option!* Use \`${p}autodl on\`, \`${p}autodl on dms\`, \`${p}autodl on groups\`, or \`${p}autodl off\`.`);
+            if (tokens.includes('on')) {
+                if (!dlCfg.chats.includes(from)) dlCfg.chats.push(from);
+                saveCfg();
+                return reply('✅ *ᴀᴜᴛᴏ-ᴅᴏᴡɴʟᴏᴀᴅᴇʀ:* ON (**THIS CHAT ONLY**)');
+            }
+
+            return reply(`⚠️ *Invalid option!* Use \`${p}autodl on\`, \`${p}autodl on groups\`, \`${p}autodl on dms\`, or \`${p}autodl off\`.`);
         }
     }
 ];
