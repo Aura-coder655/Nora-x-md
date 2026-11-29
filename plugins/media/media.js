@@ -844,4 +844,58 @@ module.exports = [
             }
         }
     }
+
+    ,
+
+    // ==========================================
+    // 🎙️ 18. VNOTE (MP3 / Audio / Video / Document -> Voice Note via FFmpeg)
+    // ==========================================
+    {
+        command: 'vnote',
+        aliases: ['vn', 'ptt', 'tovn', 'voicenote'],
+        category: 'media',
+        async execute(sock, msg, args, { reply, prefix }) {
+            const from = msg.key.remoteJid;
+            const info = getMediaInfo(msg);
+
+            if (!info || info.kind === 'image') {
+                return reply(`⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀɴ ᴀᴜᴅɪᴏ, ᴍᴘ3, ᴠɪᴅᴇᴏ, ᴏʀ ᴅᴏᴄᴜᴍᴇɴᴛ ᴡɪᴛʜ ${prefix}vnote*`);
+            }
+
+            await sock.sendMessage(from, { react: { text: '🎙️', key: msg.key } });
+            let inputPath = null;
+            const outputPath = path.join(os.tmpdir(), `nova_vnote_${Date.now()}.ogg`);
+
+            try {
+                inputPath = await downloadToTemp(info.mediaMsg, info.mediaType, info.ext);
+
+                await new Promise((resolve, reject) => {
+                    ffmpeg(inputPath)
+                        .noVideo()
+                        .audioCodec('libopus')
+                        .audioChannels(1)
+                        .audioFrequency(48000)
+                        .audioBitrate('64k')
+                        .format('ogg')
+                        .on('end', resolve)
+                        .on('error', (err) => reject(new Error(err.message)))
+                        .save(outputPath);
+                });
+
+                await sock.sendMessage(from, {
+                    audio: { url: outputPath },
+                    mimetype: 'audio/ogg; codecs=opus',
+                    ptt: true
+                }, { quoted: msg });
+
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch (err) {
+                log('VNOTE-ERR', err.message);
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                reply(`❌ *ᴠɴᴏᴛᴇ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } finally {
+                await cleanup(inputPath, outputPath);
+            }
+        }
+    }
 ];

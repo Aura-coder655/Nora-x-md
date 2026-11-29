@@ -12,6 +12,7 @@ const {
 } = require('@whiskeysockets/baileys');
 
 const NORA_FOOTER = '_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
+const { getSection, saveSection } = require('../../lib/dbSync');
 const CONFIG_PATH = path.join(__dirname, '../../sticker_config.json');
 
 // ==========================================
@@ -152,18 +153,11 @@ installSoundStickerProto(proto);
 // 💾 PERSISTENT PACKNAME CONFIG (Changeable from WhatsApp)
 // ==========================================
 function getStickerConfig() {
-    try {
-        if (fs.existsSync(CONFIG_PATH)) {
-            return fs.readJSONSync(CONFIG_PATH);
-        }
-    } catch {}
-    const defaults = { packname: 'ɴᴏʀᴀ ʙᴏᴛ', author: 'auto' };
-    fs.writeJSONSync(CONFIG_PATH, defaults, { spaces: 2 });
-    return defaults;
+    return getSection('sticker', { packname: 'ɴᴏʀᴀ ʙᴏᴛ', author: 'auto' });
 }
 
 function saveStickerConfig(packname, author = 'auto') {
-    fs.writeJSONSync(CONFIG_PATH, { packname, author }, { spaces: 2 });
+    saveSection('sticker', { packname, author });
 }
 
 function getExactRawArgs(msg) {

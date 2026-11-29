@@ -335,7 +335,7 @@ module.exports = [
 
                 log('TINYURL-SUCCESS', `Short URL: ${data.result.short_url}`);
                 await sock.sendMessage(from, {
-                    text: `*🔗 ᴛɪɴʏᴜʀʟ ꜱʜᴏʀᴛᴇɴᴇʀ*\n\n*ꜱʜᴏʀᴛ ᴜʀʟ:* ${data.result.short_url}\n*ᴏʀɪɢɪɴᴀʟ:* ${data.result.original_url}\n\n${NORA_FOOTER}`
+                    text: `*🔗 ᴛɪɴʏᴜʀʟ ꜱʜᴏʀᴛᴇɴᴇʀ*\n\n*ꜱʜᴏʀᴛ ᴜʀʟ:* ${data.result.short_url}\n*ᴏʀɪɡɪɴᴀʟ:* ${data.result.original_url}\n\n${NORA_FOOTER}`
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
@@ -577,5 +577,78 @@ module.exports = [
                 reply(`❌ *ꜱᴄʀᴇᴇɴꜱʜᴏᴛ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
             }
         }
+    },
+
+
+// 📜 8. LATIN
+    {
+        command: 'latin',
+        aliases: ['latinquote', 'latinsaying'],
+        category: 'tools',
+        async execute(sock, msg, args, { reply }) {
+            const from = msg.key.remoteJid;
+            await sock.sendMessage(from, { react: { text: '📜', key: msg.key } });
+
+            try {
+                const data = await fetchWithRetry('https://kiraxmd-api.onrender.com/api/latin', 'LATIN', 3);
+                const r = data.result;
+                await sock.sendMessage(from, {
+                    text:
+                        `*📜 ʟᴀᴛɪɴ ᴘʜʀᴀꜱᴇ (#${r.id})*\n\n` +
+                        `*“${r.latin}”*\n` +
+                        `_ᴍᴇᴀɴɪɴɢ:_ ${r.meaning}\n\n${NORA_FOOTER}`
+                }, { quoted: msg });
+
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch (err) {
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                reply(`❌ *ʟᴀᴛɪɴ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            }
+        }
+    },
+    
+    // 📦 9. APK DOWNLOADER
+    {
+        command: 'apk',
+        aliases: ['apkdl', 'app'],
+        category: 'tools',
+        async execute(sock, msg, args, { reply, prefix }) {
+            const from = msg.key.remoteJid;
+            const query = args.join(' ').trim();
+
+            if (!query) {
+                return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴀɴ ᴀᴘᴘ ɴᴀᴍᴇ!*\n_ᴇx: ${prefix || '.'}apk whatsapp_`);
+            }
+
+            await sock.sendMessage(from, { react: { text: '📦', key: msg.key } });
+
+            try {
+                const apiUrl = `https://kiraxmd-api.onrender.com/api/apk?q=${encodeURIComponent(query)}`;
+                const data = await fetchWithRetry(apiUrl, 'APK', 3, 45000);
+                const r = data.result;
+
+                if (!r?.download_link) {
+                    throw new Error('APK download link not found.');
+                }
+
+                const safeName = String(r.name || query).replace(/[\\/:*?"<>|]/g, '').trim();
+
+                await sock.sendMessage(from, {
+                    document: { url: r.download_link },
+                    mimetype: 'application/vnd.android.package-archive',
+                    fileName: `${safeName}.apk`,
+                    caption:
+                        `*📦 ɴᴏʀᴀ ᴀᴘᴋ ᴅᴏᴡɴʟᴏᴀᴅᴇʀ*\n\n` +
+                        `*ᴀᴘᴘ:* ${r.name || query}\n` +
+                        `*ꜱɪᴢᴇ:* ${r.size || 'N/A'}\n\n${NORA_FOOTER}`
+                }, { quoted: msg });
+
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch (err) {
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                reply(`❌ *ᴀᴘᴋ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            }
+        }
     }
+
 ];

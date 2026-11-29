@@ -259,9 +259,23 @@ module.exports = async (sock, chatUpdate) => {
         }
     }
 
-    // ❌ (Menu reply interceptor REMOVED — no more reply-number flow)
-
-    if (!isCmd) return;
+    // 🎮 Plugin `before` hooks (Scramble, Quiz reply handlers)
+    if (!isCmd) {
+        if (activeSettings.mode === 'private' && !isOwner) return;
+        for (const plugin of new Set(commands.values())) {
+            if (typeof plugin.before === 'function') {
+                try {
+                    const handled = await plugin.before(sock, msg, {
+                        reply, activeSettings, commands, from, sender, senderNumber, isOwner, isSudo, config, footerText
+                    });
+                    if (handled) return;
+                } catch (err) {
+                    console.error(`❌ Error in before hook (${plugin.command}):`, err.message);
+                }
+            }
+        }
+        return;
+    }
 
     // 🔒 Private Mode Check (Owner & Sudo only)
     if (activeSettings.mode === 'private' && !isOwner) {

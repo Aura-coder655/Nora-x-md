@@ -3,6 +3,45 @@ const log = (step, msg) => {
     console.log(`[${time}] [${step}] : ${msg}`);
 };
 
+function unwrapQuoted(m) {
+    if (!m) return null;
+    if (m.ephemeralMessage) return unwrapQuoted(m.ephemeralMessage.message);
+    if (m.viewOnceMessage) return unwrapQuoted(m.viewOnceMessage.message);
+    if (m.viewOnceMessageV2) return unwrapQuoted(m.viewOnceMessageV2.message);
+    return m;
+}
+
+async function resolveForwardTarget(sock, raw) {
+    const input = String(raw || '').trim();
+    if (!input) return null;
+
+    // 1. WhatsApp Channel Link
+    const chMatch = input.match(/whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i);
+    if (chMatch) {
+        if (typeof sock.newsletterMetadata !== 'function') throw new Error('Channel forwarding not supported in this Baileys version.');
+        const meta = await sock.newsletterMetadata('invite', chMatch[1]);
+        if (!meta?.id) throw new Error('Invalid or inaccessible Channel link.');
+        return meta.id;
+    }
+
+    // 2. WhatsApp Group Invite Link
+    const grpMatch = input.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/i);
+    if (grpMatch) {
+        const info = await sock.groupGetInviteInfo(grpMatch[1]);
+        if (!info?.id) throw new Error('Invalid Group invite link.');
+        return info.id;
+    }
+
+    // 3. Direct JID (@s.whatsapp.net / @g.us / @newsletter)
+    if (input.includes('@')) return input;
+
+    // 4. Phone Number
+    const digits = input.replace(/[^0-9]/g, '');
+    if (digits.length >= 7) return `${digits}@s.whatsapp.net`;
+
+    return null;
+}
+
 module.exports = [
     // ==========================================
     // 🚫 1. BAN COMMAND 
@@ -26,7 +65,7 @@ module.exports = [
             if (global.bannedUsers.includes(targetNum)) return reply(`ℹ️ @${targetNum} ɪs ᴀʟʀᴇᴀᴅʏ ʙᴀɴɴᴇᴅ!`);
 
             global.bannedUsers.push(targetNum);
-            global.saveDB(); // 💾 Saves to JSON automatically
+            global.saveDB();
 
             log('BOT-BAN', `User banned: ${targetNum}`);
             await sock.sendMessage(msg.key.remoteJid, { text: `✅ ɴᴏʀᴀ ʙᴀɴɴᴇᴅ @${targetNum} sᴜᴄᴄᴇssꜰᴜʟʟʏ!`, mentions: [`${targetNum}@s.whatsapp.net`] }, { quoted: msg });
@@ -55,8 +94,8 @@ module.exports = [
             const index = global.bannedUsers.indexOf(targetNum);
             if (index > -1) {
                 global.bannedUsers.splice(index, 1);
-                global.saveDB(); // 💾 Saves to JSON automatically
-                
+                global.saveDB();
+
                 log('BOT-UNBAN', `User unbanned: ${targetNum}`);
                 await sock.sendMessage(msg.key.remoteJid, { text: `✅ ɴᴏʀᴀ ᴜɴʙᴀɴɴᴇᴅ @${targetNum} sᴜᴄᴄᴇssꜰᴜʟʟʏ!`, mentions: [`${targetNum}@s.whatsapp.net`] }, { quoted: msg });
             } else {
@@ -73,7 +112,7 @@ module.exports = [
         category: 'owner',
         async execute(sock, msg, args, { reply, isOwner }) {
             if (!isOwner) return reply('⚠️ ᴏɴʟʏ ᴛʜᴇ ᴍᴀɪɴ ᴏᴡɴᴇʀ ᴄᴀɴ ᴜsᴇ ᴛʜɪs!');
-            
+
             let targetNum = null;
             const quotedMsg = msg.message?.extendedTextMessage?.contextInfo;
 
@@ -85,7 +124,7 @@ module.exports = [
             if (global.sudoUsers.includes(targetNum)) return reply('ℹ️ ᴜsᴇʀ ɪs ᴀʟʀᴇᴀᴅʏ ᴀ sᴜᴅᴏ!');
 
             global.sudoUsers.push(targetNum);
-            global.saveDB(); // 💾 Saves to JSON automatically
+            global.saveDB();
 
             log('SUDO-ADD', `Added: ${targetNum}`);
             await sock.sendMessage(msg.key.remoteJid, { text: `✅ ɴᴏʀᴀ ᴀᴅᴅᴇᴅ @${targetNum} ᴀs sᴜᴅᴏ!`, mentions: [`${targetNum}@s.whatsapp.net`] }, { quoted: msg });
@@ -100,7 +139,7 @@ module.exports = [
         category: 'owner',
         async execute(sock, msg, args, { reply, isOwner }) {
             if (!isOwner) return reply('⚠️ ᴏɴʟʏ ᴛʜᴇ ᴍᴀɪɴ ᴏᴡɴᴇʀ ᴄᴀɴ ᴜsᴇ ᴛʜɪs!');
-            
+
             let targetNum = null;
             const quotedMsg = msg.message?.extendedTextMessage?.contextInfo;
 
@@ -113,7 +152,7 @@ module.exports = [
             const index = global.sudoUsers.indexOf(targetNum);
             if (index > -1) {
                 global.sudoUsers.splice(index, 1);
-                global.saveDB(); // 💾 Saves to JSON automatically
+                global.saveDB();
 
                 log('SUDO-DEL', `Removed: ${targetNum}`);
                 await sock.sendMessage(msg.key.remoteJid, { text: `✅ ɴᴏʀᴀ ʀᴇᴍᴏᴠᴇᴅ @${targetNum} ꜰʀᴏᴍ sᴜᴅᴏ!`, mentions: [`${targetNum}@s.whatsapp.net`] }, { quoted: msg });
@@ -135,13 +174,81 @@ module.exports = [
 
             let listMsg = `*◈ ɴᴏʀᴀ sᴜᴅᴏ ʟɪsᴛ ◈*\n\n`;
             let mentions = [];
-            
+
             global.sudoUsers.forEach((num, i) => {
                 listMsg += `${i + 1}. @${num}\n`;
                 mentions.push(`${num}@s.whatsapp.net`);
             });
 
             await sock.sendMessage(msg.key.remoteJid, { text: listMsg.trim(), mentions }, { quoted: msg });
+        }
+    },
+
+    // ==========================================
+    // ↪️ 6. FORWARD (Number / JID / Group Link / Channel Link)
+    // ==========================================
+    {
+        command: 'forward',
+        aliases: ['fwd', 'send'],
+        category: 'owner',
+        async execute(sock, msg, args, { reply, isOwner, senderNumber, prefix }) {
+            if (!isOwner && !global.sudoUsers.includes(senderNumber)) {
+                return reply('⚠️ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ᴏɴʟʏ ꜰᴏʀ ᴛʜᴇ ᴏᴡɴᴇʀ ᴏʀ sᴜᴅᴏ!');
+            }
+
+            const from = msg.key.remoteJid;
+            const ctx = msg.message?.extendedTextMessage?.contextInfo;
+            const quoted = unwrapQuoted(ctx?.quotedMessage);
+
+            if (!quoted) {
+                return reply(
+                    `⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇꜱꜱᴀɢᴇ ᴛᴏ ꜰᴏʀᴡᴀʀᴅ!*\n` +
+                    `_Ex: ${prefix || '.'}forward 919876543210_\n` +
+                    `_Ex: ${prefix || '.'}forward 120363xxx@g.us_\n` +
+                    `_Ex: ${prefix || '.'}forward https://chat.whatsapp.com/xxx_\n` +
+                    `_Ex: ${prefix || '.'}forward https://whatsapp.com/channel/xxx_`
+                );
+            }
+
+            const rawTargets = args.join(' ').split(/[\s,]+/).filter(Boolean);
+            if (!rawTargets.length) {
+                return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴀ ɴᴜᴍʙᴇʀ, ᴊɪᴅ, ɢʀᴏᴜᴘ ʟɪɴᴋ, ᴏʀ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋ!*`);
+            }
+
+            await sock.sendMessage(from, { react: { text: '↪️', key: msg.key } });
+
+            const forwardObj = {
+                key: {
+                    remoteJid: from,
+                    fromMe: false,
+                    id: ctx.stanzaId || `FWD_${Date.now()}`,
+                    participant: ctx.participant
+                },
+                message: quoted
+            };
+
+            let sentCount = 0;
+            const errors = [];
+
+            for (const raw of rawTargets) {
+                try {
+                    const targetJid = await resolveForwardTarget(sock, raw);
+                    if (!targetJid) {
+                        errors.push(`• \`${raw}\`: Invalid target`);
+                        continue;
+                    }
+                    await sock.sendMessage(targetJid, { forward: forwardObj });
+                    sentCount++;
+                    log('FORWARD', `Forwarded to ${targetJid}`);
+                } catch (err) {
+                    errors.push(`• \`${raw}\`: ${err.message}`);
+                }
+            }
+
+            await sock.sendMessage(from, { react: { text: sentCount > 0 ? '✅' : '❌', key: msg.key } });
+            let statusMsg = `✅ *ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴛᴏ ${sentCount}/${rawTargets.length} ᴛᴀʀɢᴇᴛ(ꜱ)!*`;
+            if (errors.length) statusMsg += `\n\n*⚠️ ꜰᴀɪʟᴇᴅ:*\n${errors.join('\n')}`;
+            reply(statusMsg);
         }
     }
 ];
