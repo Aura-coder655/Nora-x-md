@@ -1,191 +1,376 @@
+# ⚡ NORA X MD
+
 <div align="center">
 
-<img src="https://files.catbox.moe/6vit0z.png" alt="NORA X MD Banner" width="100%" style="border-radius: 16px;" />
+<img src="https://files.catbox.moe/6vit0z.png" width="100%" alt="NORA X MD Banner" />
 
-<h1>⚡ ɴᴏʀᴀ x ᴍᴅ ⚡</h1>
+### ɴᴏʀᴀ x ᴍᴅ
+**NEXT-GENERATION MULTI-DEVICE WHATSAPP AUTOMATION**
 
-<p><b>A Fast, Lightweight &amp; Modular Multi-Device WhatsApp Bot</b><br/>
-Built with <code>Node.js</code> · <code>Baileys</code> · <code>MongoDB</code></p>
+*Fast. Modular. Powerful. Built for performance.*
 
-<p>
-  <a href="https://nora-pairing-site.onrender.com/">
-    <img src="https://img.shields.io/badge/🔑_GET_SESSION_ID-Nora~-00e5ff?style=for-the-badge&logo=whatsapp&logoColor=black" alt="Get Session ID" />
-  </a>
-  <a href="https://github.com/Madhavgkmd/Nora-x-md/fork">
-    <img src="https://img.shields.io/badge/🍴_FORK_REPO-Nora--x--md-ff1744?style=for-the-badge&logo=github&logoColor=white" alt="Fork Repo" />
-  </a>
-  <a href="https://github.com/Madhavgkmd/Nora-x-md/stargazers">
-    <img src="https://img.shields.io/github/stars/Madhavgkmd/Nora-x-md?style=for-the-badge&color=FFD700&logo=github" alt="Stars" />
-  </a>
-</p>
+[![Get Session](https://img.shields.io/badge/GET_SESSION_ID-00E5FF?style=for-the-badge&logo=whatsapp&logoColor=black)](https://nora-pairing-site.onrender.com/)
+[![Fork](https://img.shields.io/badge/FORK_REPOSITORY-FF1744?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Madhavgkmd/Nora-x-md/fork)
+[![Stars](https://img.shields.io/github/stars/Madhavgkmd/Nora-x-md?style=for-the-badge&logo=github&color=FFD700)](https://github.com/Madhavgkmd/Nora-x-md/stargazers)
 
-<p>
-  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" />
-  <img src="https://img.shields.io/badge/Baileys-Multi--Device-00d4ff?style=flat-square&logo=whatsapp&logoColor=white" />
-  <img src="https://img.shields.io/badge/Database-MongoDB-47A248?style=flat-square&logo=mongodb&logoColor=white" />
-  <img src="https://img.shields.io/badge/Engine-Streaming-FF6F00?style=flat-square&logo=lightning&logoColor=white" />
-  <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" />
-  <img src="https://img.shields.io/badge/Author-K%20I%20R%20Δ-111111?style=flat-square" />
-</p>
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Baileys](https://img.shields.io/badge/Baileys-Multi--Device-00D4FF?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
+[![MongoDB](https://img.shields.io/badge/Database-MongoDB-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-<p>
-  <a href="#-why-nora-x-md">Why Nora X MD</a> •
-  <a href="#-session-id-setup">Session Setup</a> •
-  <a href="#-command-modules">Commands</a> •
-  <a href="#-installation--setup">Installation</a> •
-  <a href="#-deployment">Deployment</a> •
-  <a href="#-troubleshooting">Support</a>
-</p>
+**Developed with precision. Designed for automation.**
 
 </div>
 
 ---
 
-## 📖 Table of Contents
+## ◈ NAVIGATION
 
-1. [✨ Why Nora X MD?](#-why-nora-x-md)
-2. [🔐 Step 1 — Session ID Setup](#-session-id-setup)
-3. [🛠️ Command Modules](#-command-modules)
-4. [🚀 Installation & Setup](#-installation--setup)
-5. [🌍 Deployment Platforms](#-deployment)
-6. [⚙️ Environment Variables](#-environment-variables)
-7. [🧪 Troubleshooting](#-troubleshooting)
-8. [🤝 Support & Community](#-support--community)
-9. [👤 Credits & License](#-credits--license)
+- [01 — Introduction](#-01--introduction)
+- [02 — Why NORA](#-02--why-nora-x-md)
+- [03 — Getting Started](#-03--getting-started)
+- [04 — Session Generation](#-04--session-id-generation)
+- [05 — Command Center](#-05--command-center)
+- [06 — Installation](#-06--installation)
+- [07 — Deployment](#-07--deployment)
+- [08 — Configuration](#-08--configuration)
+- [09 — Security](#-09--security--privacy)
+- [10 — Troubleshooting](#-10--troubleshooting)
+- [11 — Contribution](#-11--contribution)
+- [12 — Credits & Copyright](#-12--credits--copyright)
 
 ---
 
-<a id="-why-nora-x-md"></a>
-## ✨ Why Nora X MD?
+## ◈ 01 — INTRODUCTION
 
-**NORA X MD** is engineered for **speed**, **low RAM consumption**, and **zero-hassle deployment**. Whether you run it on a **Pterodactyl panel**, **VPS**, **Render**, or a **Windows PC**, its dynamic plugin engine and automatic MongoDB session loader keep your bot online **24/7**.
+**NORA X MD** is a feature-rich, lightweight and modular WhatsApp automation project powered by Node.js and Baileys.
+
+Designed with performance, flexibility and simplicity in mind, NORA combines an extensible plugin architecture with persistent authentication and interactive command handling.
+
+Whether you're hosting on a VPS, Pterodactyl panel, Render or a local machine, NORA provides a flexible foundation for your WhatsApp automation experience.
+
+> One system. Multiple possibilities. Unlimited customization.
+
+---
+
+## ◈ 02 — WHY NORA X MD?
+
+Built to deliver a smooth and customizable experience.
+
+| FEATURE | DESCRIPTION |
+|:---|:---|
+| ⚡ Dynamic Plugin Engine | Automatically loads supported command plugins. |
+| 🔐 Multi-Device Support | Connect through WhatsApp's linked-device system. |
+| ☁️ MongoDB Integration | Persistent session storage and synchronization. |
+| 🧩 Modular Architecture | Add or update commands independently. |
+| 🎯 Interactive Menus | Convenient reply-based command interactions. |
+| 📦 Media Processing | Support for media and file operations. |
+| 🧠 Resource Conscious | Designed with efficient resource usage in mind. |
+| 🌐 Flexible Hosting | Supports compatible Node.js hosting environments. |
+
+### TECHNOLOGY STACK
+
+- **Runtime:** Node.js 20+
+- **WhatsApp Engine:** Baileys
+- **Database:** MongoDB
+- **Language:** JavaScript
+- **Media Processing:** FFmpeg
+- **Architecture:** Modular Plugin System
+
+---
+
+## ◈ 03 — GETTING STARTED
+
+New to NORA? Follow these three steps.
 
 <div align="center">
 
-| 🚀 Feature | 💡 What It Means For You |
-| :--- | :--- |
-| 🔌 **Plug-and-Play Plugins** | Drop any `.js` file into `plugins/` — it loads automatically. No config edits. |
-| 🔑 **Instant `Nora~` Pairing** | Pair via phone number in seconds with automatic MongoDB session sync. |
-| 🧠 **RAM-Friendly Streaming** | Large media files stream cleanly — no crashes on low-memory containers. |
-| 🎯 **Interactive Reply Menus** | Reply directly with `1` or `2` for YouTube Video / Audio — no prefixes needed. |
-| 🔒 **Persistent Sessions** | MongoDB-backed auth state survives restarts and redeploys. |
-| 🎨 **Modular Architecture** | Each command is isolated — add, remove, or update without breaking others. |
+| STEP | ACTION | RESULT |
+|:---:|:---|:---|
+| 01 | Generate Session ID | Obtain your authentication session |
+| 02 | Fork Repository | Create your own repository copy |
+| 03 | Deploy NORA | Start your WhatsApp bot |
+
+</div>
+
+### QUICK ACCESS
+
+<div align="center">
+
+[![Pairing Portal](https://img.shields.io/badge/OPEN_PAIRING_PORTAL-00E5FF?style=for-the-badge&logo=whatsapp&logoColor=black)](https://nora-pairing-site.onrender.com/)
+
+[![GitHub Repository](https://img.shields.io/badge/OPEN_GITHUB_REPOSITORY-181717?style=for-the-badge&logo=github)](https://github.com/Madhavgkmd/Nora-x-md)
 
 </div>
 
 ---
 
-<a id="-session-id-setup"></a>
-## 🔐 Step 1 — Session ID Setup
+## ◈ 04 — SESSION ID GENERATION
 
-> **Don't have a Session ID yet?** Follow this visual guide to link your WhatsApp account in under 60 seconds.
+A Session ID allows NORA to authenticate through your linked WhatsApp device.
 
-<div align="center">
+### STEP-BY-STEP GUIDE
 
-### 🖼️ Session Pairing Walkthrough
+**01 — Open the Pairing Portal**
 
-<table>
-<tr>
-<td align="center" width="25%">
-  <img src="https://img.shields.io/badge/STEP_1-00E5FF?style=for-the-badge&logoColor=black" /><br/><br/>
-  <b>Open Pairing Portal</b><br/>
-  <sub>Visit the official NORA X MD pairing site</sub><br/><br/>
-  <a href="https://nora-pairing-site.onrender.com/">
-    <img src="https://img.shields.io/badge/🌐_nora--pairing--site.onrender.com-0A0A0A?style=for-the-badge&logoColor=white" />
-  </a>
-</td>
-<td align="center" width="25%">
-  <img src="https://img.shields.io/badge/STEP_2-00C853?style=for-the-badge&logoColor=black" /><br/><br/>
-  <b>Enter Your Number</b><br/>
-  <sub>Include country code<br/>(e.g. <code>919876543210</code>)</sub>
-</td>
-<td align="center" width="25%">
-  <img src="https://img.shields.io/badge/STEP_3-FF6D00?style=for-the-badge&logoColor=white" /><br/><br/>
-  <b>Link Device</b><br/>
-  <sub>WhatsApp → Linked Devices<br/>→ Link with phone number</sub>
-</td>
-<td align="center" width="25%">
-  <img src="https://img.shields.io/badge/STEP_4-AA00FF?style=for-the-badge&logoColor=white" /><br/><br/>
-  <b>Copy Session ID</b><br/>
-  <sub>You'll receive<br/><code>Nora~xxxxxxxx</code></sub>
-</td>
-</tr>
-</table>
+Visit the official NORA pairing website.
 
-### 🎬 Preview
+https://nora-pairing-site.onrender.com/
 
-<img src="https://files.catbox.moe/6vit0z.png" alt="Session Pairing Preview" width="70%" style="border-radius: 12px; border: 2px solid #00e5ff;" />
+**02 — Enter Your WhatsApp Number**
 
-<p><em>📸 Replace the image above with your own pairing-screen screenshot for a real product feel.</em></p>
+Enter your complete phone number with country code.
 
-</div>
+Example: `919876543210`
 
-### 📋 Detailed Steps
+**03 — Generate Pairing Code**
 
-| # | Action | Details |
-| :-: | :--- | :--- |
-| **1** | Open Pairing Portal | 👉 [nora-pairing-site.onrender.com](https://nora-pairing-site.onrender.com/) |
-| **2** | Enter Phone Number | Full international format — **no** `+` or spaces (e.g. `919876543210`) |
-| **3** | Generate Code | Copy the 8-digit pairing code shown on screen |
-| **4** | Link in WhatsApp | **Linked Devices** → **Link with phone number** → paste code |
-| **5** | Save Session ID | Copy the `Nora~xxxxxxxx` ID sent to your WhatsApp chat |
-| **6** | Deploy | Paste the Session ID into your env as `SESSION_ID` |
+Wait for the pairing code to appear.
 
-> [!IMPORTANT]
-> Your Session ID is **equivalent to your WhatsApp password**. Never share it publicly, commit it to GitHub, or paste it in screenshots.
+**04 — Link Your Device**
+
+Open WhatsApp:
+
+`Settings → Linked Devices → Link a Device → Link with Phone Number`
+
+Enter the pairing code displayed on the portal.
+
+**05 — Obtain Your Session ID**
+
+After successful pairing, obtain your generated NORA Session ID.
+
+**06 — Configure Your Hosting**
+
+Add the session ID to the `SESSION_ID` environment variable.
+
+> [!CAUTION]
+> Your Session ID is a sensitive authentication credential. Never share it, publish it, upload it to GitHub or expose it in screenshots. Anyone possessing it may be able to access your linked WhatsApp session.
 
 ---
 
-<a id="-command-modules"></a>
-## 🛠️ Command Modules
+## ◈ 05 — COMMAND CENTER
 
-<div align="center"><img src="https://img.shields.io/badge/📥_DOWNLOADERS-00E5FF?style=for-the-badge" /></div>
+Explore the available NORA command modules.
 
-| Command | Aliases | Description |
-| :--- | :--- | :--- |
-| `.yt <url>` | `ytv`, `ytdl`, `ytmp4` | Fetch YouTube info · reply `1` for Video, `2` for MP3 |
-| `.play <song/url>` | `song`, `music`, `sp`, `yta` | Search & download from Spotify or YouTube |
-| `.ig <url>` | `insta`, `reel`, `igdl` | Instagram Reels, Videos & Carousels in HD |
-| `.fb <url>` | `facebook`, `fbdl` | Public Facebook videos in HD |
-| `.pinterest <url>` | `pin`, `pindl` | Pinterest images & videos |
+**Prefix:** `.`
 
-<div align="center"><img src="https://img.shields.io/badge/🧰_SMART_TOOLS-FF6D00?style=for-the-badge" /></div>
+### ◇ DOWNLOADERS
 
-| Command | Aliases | Description |
-| :--- | :--- | :--- |
-| `.sticker` | `s`, `st`, `stiker` | Image/video → borderless sticker (original ratio) |
-| `.vv` | `viewonce`, `rvo`, `reveal` | Reveal View-Once photos, videos & voice notes |
-| `.url` | `tourl`, `upload` | Upload media → permanent direct URL (Catbox / Uguu) |
-| `.qr <text/reply>` | `qrcode`, `qrscan` | Generate QR from text, or decode a replied QR image |
-| `.ss <url>` | `fullss`, `screenshot` | Full-page website screenshot |
-| `.tinyurl <url>` | `tiny`, `short` | Shorten long URLs instantly |
-| `.translate <lang> <text>` | `tr`, `trt` | Translate text/replies (20+ languages · `.tr list`) |
-| `.getpp <number/@tag>` | `pp`, `dp` | Fetch full-resolution WhatsApp profile picture |
+| COMMAND | ALIASES | DESCRIPTION |
+|:---|:---|:---|
+| `.yt <url>` | ytv, ytdl, ytmp4 | YouTube video and audio downloads |
+| `.play <song/url>` | song, music, sp, yta | Search and download audio |
+| `.ig <url>` | insta, reel, igdl | Instagram media downloader |
+| `.fb <url>` | facebook, fbdl | Facebook video downloader |
+| `.pinterest <url>` | pin, pindl | Pinterest media downloader |
 
-<div align="center"><img src="https://img.shields.io/badge/🎨_AI_%26_UTILITIES-AA00FF?style=for-the-badge" /></div>
+### ◇ SMART TOOLS
 
-| Command | Aliases | Description |
-| :--- | :--- | :--- |
-| `.removebg` | `rbg`, `rembg`, `nobg` | Remove image background (reply or URL) |
-| `.upscale` | `hd`, `remini`, `enhance` | 2× HD image enhancement |
-| `.weather <city> [days]` | `wtr`, `forecast` | Live weather + 7-day forecast |
+| COMMAND | ALIASES | DESCRIPTION |
+|:---|:---|:---|
+| `.sticker` | s, st, stiker | Create stickers from supported media |
+| `.vv` | viewonce, rvo, reveal | View-once media utility; respect the sender's privacy and consent |
+| `.url` | tourl, upload | Generate direct media URLs |
+| `.qr <text/reply>` | qrcode, qrscan | Generate or decode QR codes |
+| `.ss <url>` | fullss, screenshot | Website screenshot utility |
+| `.tinyurl <url>` | tiny, short | Shorten URLs |
+| `.translate <lang> <text>` | tr, trt | Translate text and replies |
+| `.getpp <number/@tag>` | pp, dp | Retrieve available profile pictures |
+
+### ◇ AI & UTILITIES
+
+| COMMAND | ALIASES | DESCRIPTION |
+|:---|:---|:---|
+| `.removebg` | rbg, rembg, nobg | Remove image backgrounds |
+| `.upscale` | hd, remini, enhance | Enhance image resolution |
+| `.weather <city> [days]` | wtr, forecast | Weather information and forecasts |
+
+> **Note:** Command availability depends on the plugins installed and enabled in your NORA instance. Some commands may require external API services.
 
 ---
 
-<a id="-installation--setup"></a>
-## 🚀 Installation & Setup
+## ◈ 06 — INSTALLATION
 
-### ✅ Prerequisites
+### REQUIREMENTS
 
-| Requirement | Version | Notes |
-| :--- | :--- | :--- |
-| **Node.js** | `v20+` | LTS recommended |
-| **FFmpeg** | latest | Required for stickers & media conversion |
-| **MongoDB** | — | Atlas (free tier) or self-hosted |
-| **Git** | latest | For cloning |
+| DEPENDENCY | VERSION |
+|:---|:---|
+| Node.js | 20 or newer |
+| Git | Latest |
+| MongoDB | Atlas or self-hosted |
+| FFmpeg | Latest |
 
-### 📦 1. Clone the Repository
+### STEP 01 — CLONE REPOSITORY
 
 ```bash
 git clone https://github.com/Madhavgkmd/Nora-x-md.git
+```
+
+### STEP 02 — ENTER PROJECT DIRECTORY
+
+```bash
 cd Nora-x-md
+```
+
+### STEP 03 — INSTALL DEPENDENCIES
+
+```bash
+npm install
+```
+
+### STEP 04 — CONFIGURE ENVIRONMENT
+
+Set the required environment variables according to your project's configuration.
+
+### STEP 05 — START NORA
+
+Use the start command defined in your `package.json`.
+
+For example, if your entry point is `index.js`:
+
+```bash
+node index.js
+```
+
+**Congratulations! NORA X MD is ready to initialize.**
+
+---
+
+## ◈ 07 — DEPLOYMENT
+
+NORA is designed for compatible Node.js hosting environments.
+
+| PLATFORM | USE CASE |
+|:---|:---|
+| Pterodactyl | Game/server hosting panels |
+| VPS | Full server control |
+| Render | Cloud application hosting |
+| Windows PC | Local development and testing |
+
+### USEFUL RESOURCES
+
+- [Node.js Official Website](https://nodejs.org/)
+- [MongoDB Atlas](https://www.mongodb.com/products/platform/atlas-database)
+- [Render Documentation](https://render.com/docs)
+- [GitHub Documentation](https://docs.github.com/)
+- [Baileys Repository](https://github.com/WhiskeySockets/Baileys)
+
+> Hosting availability, persistent storage and background execution depend on the selected provider and its plan.
+
+---
+
+## ◈ 08 — CONFIGURATION
+
+NORA uses environment variables to configure authentication, database connectivity and runtime settings.
+
+| VARIABLE | PURPOSE |
+|:---|:---|
+| `SESSION_ID` | WhatsApp authentication session |
+| `MONGODB_URI` | MongoDB connection string |
+| `PREFIX` | Command prefix |
+| `OWNER_NUMBER` | Bot owner's WhatsApp number |
+| `BOT_NAME` | Bot display name |
+
+**Important:** The names above are documentation examples. Match them with the actual variables supported by your current source code.
+
+Never commit credentials or private configuration files to a public repository.
+
+---
+
+## ◈ 09 — SECURITY & PRIVACY
+
+Security matters.
+
+- Never publish your WhatsApp Session ID.
+- Keep MongoDB credentials private.
+- Never commit `.env` files containing secrets.
+- Do not expose private API keys.
+- Use trusted hosting providers.
+- Keep dependencies updated.
+- Respect WhatsApp users' privacy and consent.
+
+**NORA X MD is an independent community project and is not affiliated with or endorsed by WhatsApp or Meta.**
+
+---
+
+## ◈ 10 — TROUBLESHOOTING
+
+| PROBLEM | POSSIBLE SOLUTION |
+|:---|:---|
+| Bot not connecting | Verify Session ID and network connectivity. |
+| MongoDB connection failed | Check database URI and access permissions. |
+| Plugin not loading | Check file extension, syntax and plugin structure. |
+| FFmpeg error | Verify FFmpeg installation and executable path. |
+| Command not responding | Check command prefix and plugin availability. |
+| Bot disconnecting | Check hosting stability and authentication state. |
+
+Still having trouble?
+
+[Open a GitHub Issue](https://github.com/Madhavgkmd/Nora-x-md/issues)
+
+---
+
+## ◈ 11 — CONTRIBUTION
+
+NORA is built around modularity and community-driven improvements.
+
+Want to improve the project?
+
+1. Fork this repository.
+2. Create a new feature branch.
+3. Make your changes.
+4. Test your implementation.
+5. Submit a Pull Request.
+
+All meaningful improvements, bug fixes and optimizations are welcome.
+
+Please keep contributions clean, documented and compatible with the project's existing architecture.
+
+---
+
+## ◈ 12 — CREDITS & COPYRIGHT
+
+<div align="center">
+
+### ⚡ NORA X MD
+
+**CREATED & MAINTAINED BY MADHAV**
+
+[![GitHub](https://img.shields.io/badge/GitHub-Madhavgkmd-181717?style=for-the-badge&logo=github)](https://github.com/Madhavgkmd)
+
+*Built with creativity, dedication and code.*
+
+---
+
+**SPECIAL THANKS**
+
+- Baileys — WhatsApp Web API library
+- Node.js — JavaScript runtime
+- MongoDB — Database platform
+- Open-source developers and contributors
+
+---
+
+### © 2026 NORA X MD
+
+Copyright © 2026 Madhav. All rights reserved, subject to the applicable open-source license.
+
+Licensed under the **MIT License**.
+
+See the [LICENSE](LICENSE) file for details.
+
+**NORA X MD — BEYOND AUTOMATION.**
+
+</div>
+
+---
+
+<div align="center">
+
+[![Star Repository](https://img.shields.io/badge/⭐_STAR_THIS_REPOSITORY-FFD700?style=for-the-badge)](https://github.com/Madhavgkmd/Nora-x-md)
+
+**If you like NORA, consider giving the repository a star!**
+
+*Made with ⚡ by Madhav*
+
+</div>
