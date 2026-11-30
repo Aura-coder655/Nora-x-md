@@ -43,7 +43,52 @@ function saveLocalVersion(sha, message) {
     );
 }
 
+function decodeXml(str = '') {
+    return str
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+}
+
+// Primary: GitHub Atom Feed (No 60/hr API rate limit!) -> Fallback: GitHub REST API
 async function fetchGitHubCommits() {
+    // 1. Atom Feed (Bypass api.github.com 403 rate limit)
+    try {
+        const { data: xml } = await axios.get(
+            `https://github.com/${GITHUB_REPO}/commits/${BRANCH}.atom`,
+            {
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nora-X-MD-Updater)' },
+                timeout: 20000
+            }
+        );
+
+        const entries = [...String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/g)];
+        const commits = [];
+
+        for (const match of entries.slice(0, 15)) {
+            const block = match[1];
+            const shaMatch = block.match(/Commit\/([a-f0-9]{40})/i);
+            const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
+            const dateMatch = block.match(/<updated>([\s\S]*?)<\/updated>/i);
+
+            if (shaMatch) {
+                const sha = shaMatch[1];
+                commits.push({
+                    sha,
+                    shortSha: sha.slice(0, 7),
+                    message: decodeXml(titleMatch?.[1] || 'Update').split('\n')[0],
+                    date: dateMatch?.[1] || ''
+                });
+            }
+        }
+
+        if (commits.length) return commits;
+    } catch {}
+
+    // 2. Fallback: GitHub REST API
     const { data } = await axios.get(
         `https://api.github.com/repos/${GITHUB_REPO}/commits?sha=${BRANCH}&per_page=15`,
         {
@@ -54,9 +99,11 @@ async function fetchGitHubCommits() {
             timeout: 20000
         }
     );
+
     if (!Array.isArray(data) || !data.length) {
         throw new Error('Could not fetch commits from GitHub.');
     }
+
     return data.map(c => ({
         sha: c.sha,
         shortSha: String(c.sha || '').slice(0, 7),
@@ -178,7 +225,7 @@ module.exports = [
                     const response = await axios.get(tarUrl, {
                         responseType: 'arraybuffer',
                         timeout: 60000,
-                        headers: { 'User-Agent': 'Nora-X-MD-Updater' }
+                        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Nora-X-MD-Updater)' }
                     });
 
                     await fs.writeFile(tarPath, Buffer.from(response.data));
