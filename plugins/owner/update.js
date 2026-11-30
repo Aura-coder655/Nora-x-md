@@ -258,7 +258,8 @@ module.exports = [
                         `🔄 *Restarting Nora now...* Back online in a few seconds!`
                     );
 
-                    setTimeout(() => process.exit(0), 2000);
+                    // Exit code 42 signals start.js to respawn child without killing container
+                    setTimeout(() => process.exit(42), 2000);
                 } finally {
                     await fs.remove(tarPath).catch(() => {});
                     await fs.remove(extractDir).catch(() => {});
