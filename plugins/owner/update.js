@@ -10,7 +10,6 @@ const execAsync = promisify(exec);
 // ⚙️ Official Nora x MD Repository
 const GITHUB_REPO = 'Madhavgkmd/Nora-x-md';
 const BRANCH = 'main';
-const NORA_FOOTER = '\n\n_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ x ᴍᴅ_';
 
 const VERSION_FILE = path.join(process.cwd(), '.nora_version.json');
 
@@ -55,7 +54,6 @@ function decodeXml(str = '') {
 
 // Primary: GitHub Atom Feed (No 60/hr API rate limit!) -> Fallback: GitHub REST API
 async function fetchGitHubCommits() {
-    // 1. Atom Feed (Bypass api.github.com 403 rate limit)
     try {
         const { data: xml } = await axios.get(
             `https://github.com/${GITHUB_REPO}/commits/${BRANCH}.atom`,
@@ -78,7 +76,6 @@ async function fetchGitHubCommits() {
                 const sha = shaMatch[1];
                 commits.push({
                     sha,
-                    shortSha: sha.slice(0, 7),
                     message: decodeXml(titleMatch?.[1] || 'Update').split('\n')[0],
                     date: dateMatch?.[1] || ''
                 });
@@ -88,7 +85,6 @@ async function fetchGitHubCommits() {
         if (commits.length) return commits;
     } catch {}
 
-    // 2. Fallback: GitHub REST API
     const { data } = await axios.get(
         `https://api.github.com/repos/${GITHUB_REPO}/commits?sha=${BRANCH}&per_page=15`,
         {
@@ -106,7 +102,6 @@ async function fetchGitHubCommits() {
 
     return data.map(c => ({
         sha: c.sha,
-        shortSha: String(c.sha || '').slice(0, 7),
         message: String(c.commit?.message || 'Update').split('\n')[0].trim(),
         date: c.commit?.committer?.date || ''
     }));
@@ -168,17 +163,15 @@ module.exports = [
                         return reply(
                             `*✅ ɴᴏʀᴀ ɪꜱ ᴜᴘ ᴛᴏ ᴅᴀᴛᴇ!*\n` +
                             `━━━━━━━━━━━━━━━━━━\n` +
-                            `• *ᴠᴇʀꜱɪᴏɴ:* \`${latest.shortSha}\`\n` +
                             `• *ʟᴀᴛᴇꜱᴛ:* ${latest.message}\n` +
                             `━━━━━━━━━━━━━━━━━━\n` +
-                            `_No new updates available right now._` +
-                            NORA_FOOTER
+                            `_No new updates available right now._`
                         );
                     }
 
                     const changeLines = pendingCommits
                         .slice(0, 8)
-                        .map(c => `• \`${c.shortSha}\` — ${c.message}`)
+                        .map(c => `• ${c.message}`)
                         .join('\n');
                     const extraNote = pendingCommits.length > 8
                         ? `\n_...and ${pendingCommits.length - 8} more updates_`
@@ -191,8 +184,7 @@ module.exports = [
                         `*📋 ᴡʜᴀᴛ'ꜱ ɴᴇᴡ:*\n` +
                         `${changeLines}${extraNote}\n` +
                         `━━━━━━━━━━━━━━━━━━\n` +
-                        `👉 *Type \`${p}update nora\` to update automatically!*` +
-                        NORA_FOOTER
+                        `👉 *Type \`${p}update nora\` to update automatically!*`
                     );
                 }
 
@@ -203,16 +195,15 @@ module.exports = [
                     await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
                     return reply(
                         `*✅ ɴᴏʀᴀ ɪꜱ ᴀʟʀᴇᴀᴅʏ ᴜᴘ ᴛᴏ ᴅᴀᴛᴇ!*\n` +
-                        `• *ᴠᴇʀꜱɪᴏɴ:* \`${latest.shortSha}\` — ${latest.message}\n` +
-                        `_Use \`${p}update force\` if you still want to re-sync._` +
-                        NORA_FOOTER
+                        `• *ʟᴀᴛᴇꜱᴛ:* ${latest.message}\n` +
+                        `_Use \`${p}update force\` if you still want to re-sync._`
                     );
                 }
 
                 await reply(
                     `*⏳ ᴜᴘᴅᴀᴛɪɴɢ ɴᴏʀᴀ x ᴍᴅ...*\n` +
                     `• *ᴇꜱᴛɪᴍᴀᴛᴇᴅ ᴛɪᴍᴇ:* ~1 min\n` +
-                    `• *ɴᴇᴡ ᴠᴇʀꜱɪᴏɴ:* \`${latest.shortSha}\` — ${latest.message}\n\n` +
+                    `• *ᴜᴘᴅᴀᴛᴇ:* ${latest.message}\n\n` +
                     `_Please wait, syncing latest files safely..._`
                 );
 
@@ -262,11 +253,9 @@ module.exports = [
                     await reply(
                         `*✅ ɴᴏʀᴀ ᴜᴘᴅᴀᴛᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ!*\n` +
                         `━━━━━━━━━━━━━━━━━━\n` +
-                        `• *ᴠᴇʀꜱɪᴏɴ:* \`${latest.shortSha}\`\n` +
                         `• *ᴄʜᴀɴɢᴇꜱ:* ${latest.message}\n` +
                         `━━━━━━━━━━━━━━━━━━\n` +
-                        `🔄 *Restarting Nora now...* Back online in a few seconds!` +
-                        NORA_FOOTER
+                        `🔄 *Restarting Nora now...* Back online in a few seconds!`
                     );
 
                     setTimeout(() => process.exit(0), 2000);
