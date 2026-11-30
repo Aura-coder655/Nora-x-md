@@ -2,8 +2,12 @@ const axios = require('axios');
 const fs = require('fs-extra');
 const path = require('path');
 const os = require('os');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
+const execFileAsync = promisify(execFile);
+const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
 const NORA_FOOTER = '_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
 
 const log = (step, msg) => {
@@ -68,6 +72,22 @@ async function cleanup(...files) {
     }
 }
 
+async function convertToMp3Temp(inputPath) {
+    const outPath = path.join(os.tmpdir(), `nova_shazam_${Date.now()}_${Math.floor(Math.random() * 10000)}.mp3`);
+    await execFileAsync('ffmpeg', [
+        '-y',
+        '-i', inputPath,
+        '-t', '25',
+        '-vn',
+        '-acodec', 'libmp3lame',
+        '-ab', '128k',
+        '-ar', '44100',
+        outPath
+    ]);
+    return outPath;
+}
+
+// Primary: Catbox -> Fallback: Uguu (used by .url & .qr)
 async function uploadMediaUrl(filePath, fileName) {
     const fileBuf = await fs.readFile(filePath);
     const blob = new Blob([fileBuf]);
@@ -120,6 +140,58 @@ async function uploadMediaUrl(filePath, fileName) {
     }
 
     throw new Error('Upload failed on both Catbox and Uguu.');
+}
+
+// Primary: Uguu -> Fallback: Catbox (used by .find)
+async function uploadShazamMp3(filePath, fileName) {
+    const fileBuf = await fs.readFile(filePath);
+    const blob = new Blob([fileBuf], { type: 'audio/mpeg' });
+
+    // 1. Primary: Uguu
+    for (let i = 1; i <= 2; i++) {
+        try {
+            log('SHAZAM-UGUU', `Uploading MP3 to Uguu (${i}/2)...`);
+            const form = new FormData();
+            form.append('files[]', blob, fileName);
+
+            const res = await fetch('https://uguu.se/upload', {
+                method: 'POST',
+                body: form,
+                headers: { 'User-Agent': 'Mozilla/5.0' },
+                signal: AbortSignal.timeout(30000)
+            });
+
+            const data = await res.json();
+            if (data?.success && data?.files?.[0]?.url) {
+                log('SHAZAM-UGUU', `Success: ${data.files[0].url}`);
+                return { url: data.files[0].url, host: 'Uguu' };
+            }
+            throw new Error('Invalid Uguu response');
+        } catch (err) {
+            log('SHAZAM-UGUU-FAIL', `Attempt ${i} failed: ${err.message}`);
+            if (i < 2) await sleep(1000);
+        }
+    }
+
+    // 2. Fallback: Catbox
+    log('SHAZAM-CATBOX', 'Switching to Catbox fallback...');
+    const form = new FormData();
+    form.append('reqtype', 'fileupload');
+    form.append('fileToUpload', blob, fileName);
+
+    const res = await fetch('https://catbox.moe/user/api.php', {
+        method: 'POST',
+        body: form,
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(30000)
+    });
+    const text = (await res.text()).trim();
+    if (res.ok && text.startsWith('http')) {
+        log('SHAZAM-CATBOX', `Success: ${text}`);
+        return { url: text, host: 'Catbox' };
+    }
+
+    throw new Error('MP3 upload failed on both Uguu and Catbox.');
 }
 
 const LANG_MAP = {
@@ -259,7 +331,7 @@ module.exports = [
                     }
 
                     log('QR-SCAN', `Scanning QR from: ${scanUrl}`);
-                    const apiUrl = `https://kiraxmd-api.onrender.com/api/qr?action=generate&url=${encodeURIComponent(scanUrl)}`;
+                    const apiUrl = `${API_BASE}/api/qr?action=generate&url=${encodeURIComponent(scanUrl)}`;
                     const data = await fetchWithRetry(apiUrl, 'QR-SCAN', 3);
 
                     if (!data.result?.text) throw new Error('No QR code detected in image.');
@@ -274,7 +346,7 @@ module.exports = [
                 }
 
                 log('QR-GEN', `Generating QR for: ${query}`);
-                const apiUrl = `https://kiraxmd-api.onrender.com/api/qr?action=generate&text=${encodeURIComponent(query)}`;
+                const apiUrl = `${API_BASE}/api/qr?action=generate&text=${encodeURIComponent(query)}`;
                 const data = await fetchWithRetry(apiUrl, 'QR-GEN', 3);
 
                 let imgPayload;
@@ -330,7 +402,7 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '🔗', key: msg.key } });
 
             try {
-                const apiUrl = `https://kiraxmd-api.onrender.com/api/tinyurl?url=${encodeURIComponent(url)}`;
+                const apiUrl = `${API_BASE}/api/tinyurl?url=${encodeURIComponent(url)}`;
                 const data = await fetchWithRetry(apiUrl, 'TINYURL', 3);
 
                 log('TINYURL-SUCCESS', `Short URL: ${data.result.short_url}`);
@@ -389,7 +461,7 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '🌐', key: msg.key } });
 
             try {
-                const apiUrl = `https://kiraxmd-api.onrender.com/api/translate?text=${encodeURIComponent(textToTranslate)}&to=${encodeURIComponent(targetCode)}`;
+                const apiUrl = `${API_BASE}/api/translate?text=${encodeURIComponent(textToTranslate)}&to=${encodeURIComponent(targetCode)}`;
                 const data = await fetchWithRetry(apiUrl, 'TRANSLATE', 3);
 
                 const res = data.result;
@@ -561,7 +633,7 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '📸', key: msg.key } });
 
             try {
-                const apiUrl = `https://kiraxmd-api.onrender.com/api/fullss?url=${encodeURIComponent(url)}`;
+                const apiUrl = `${API_BASE}/api/fullss?url=${encodeURIComponent(url)}`;
                 const data = await fetchWithRetry(apiUrl, 'SS', 3, 45000);
 
                 log('SS-SUCCESS', `Screenshot URL: ${data.result.image_url}`);
@@ -579,8 +651,7 @@ module.exports = [
         }
     },
 
-
-// 📜 8. LATIN
+    // 📜 8. LATIN
     {
         command: 'latin',
         aliases: ['latinquote', 'latinsaying'],
@@ -590,7 +661,7 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '📜', key: msg.key } });
 
             try {
-                const data = await fetchWithRetry('https://kiraxmd-api.onrender.com/api/latin', 'LATIN', 3);
+                const data = await fetchWithRetry(`${API_BASE}/api/latin`, 'LATIN', 3);
                 const r = data.result;
                 await sock.sendMessage(from, {
                     text:
@@ -606,7 +677,7 @@ module.exports = [
             }
         }
     },
-    
+
     // 📦 9. APK DOWNLOADER
     {
         command: 'apk',
@@ -623,7 +694,7 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '📦', key: msg.key } });
 
             try {
-                const apiUrl = `https://kiraxmd-api.onrender.com/api/apk?q=${encodeURIComponent(query)}`;
+                const apiUrl = `${API_BASE}/api/apk?q=${encodeURIComponent(query)}`;
                 const data = await fetchWithRetry(apiUrl, 'APK', 3, 45000);
                 const r = data.result;
 
@@ -649,6 +720,163 @@ module.exports = [
                 reply(`❌ *ᴀᴘᴋ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
             }
         }
-    }
+    },
 
+    // 🎶 10. LYRICS
+    {
+        command: 'lyrics',
+        aliases: ['ly', 'lyric', 'songlyrics'],
+        category: 'tools',
+        async execute(sock, msg, args, { reply, prefix, footerText }) {
+            const from = msg.key.remoteJid;
+            const query = args.join(' ').trim();
+            const p = prefix || '.';
+
+            if (!query) {
+                return reply(
+                    `⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴀ ꜱᴏɴɢ ɴᴀᴍᴇ!*\n` +
+                    `_Ex: ${p}lyrics alone pt ll_\n` +
+                    `_Ex: ${p}lyrics koodappirannor_`
+                );
+            }
+
+            await sock.sendMessage(from, { react: { text: '🎵', key: msg.key } });
+
+            try {
+                const apiUrl = `${API_BASE}/api/lyrics?q=${encodeURIComponent(query)}`;
+                const data = await fetchWithRetry(apiUrl, 'LYRICS', 3);
+                const res = data.result;
+
+                if (!res?.lyrics) {
+                    throw new Error('Lyrics not found for this song.');
+                }
+
+                const title = res.title || query;
+                const artist = res.artist || 'Unknown Artist';
+                const album = res.album ? `\n*💿 ᴀʟʙᴜᴍ:* ${res.album}` : '';
+                const duration = res.duration ? `\n*⏱️ ᴅᴜʀᴀᴛɪᴏɴ:* ${res.duration}` : '';
+                const lyricsText = String(res.lyrics).trim();
+
+                const body =
+                    `*🎶 ɴᴏʀᴀ ʟʏʀɪᴄꜱ*\n` +
+                    `━━━━━━━━━━━━━━━━━━\n` +
+                    `*🎵 ᴛɪᴛʟᴇ:* ${title}\n` +
+                    `*🎤 ᴀʀᴛɪꜱᴛ:* ${artist}` +
+                    `${album}${duration}\n` +
+                    `━━━━━━━━━━━━━━━━━━\n\n` +
+                    `${lyricsText}\n\n` +
+                    (footerText || NORA_FOOTER);
+
+                await sock.sendMessage(from, { text: body }, { quoted: msg });
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch (err) {
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                reply(`❌ *ʟʏʀɪᴄꜱ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            }
+        }
+    },
+
+    // 🎧 11. SONG FINDER (SHAZAM)
+    {
+        command: 'find',
+        aliases: ['shazam', 'whatsong', 'songfind', 'identify'],
+        category: 'tools',
+        async execute(sock, msg, args, { reply, prefix, footerText }) {
+            const from = msg.key.remoteJid;
+            const p = prefix || '.';
+            const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+            const quoted = unwrapAll(rawQuoted);
+
+            let mediaMsg = null;
+            let mediaType = null;
+            let ext = 'mp3';
+            let isVideo = false;
+
+            if (quoted?.videoMessage) {
+                mediaMsg = quoted.videoMessage;
+                mediaType = 'video';
+                ext = 'mp4';
+                isVideo = true;
+            } else if (quoted?.audioMessage) {
+                mediaMsg = quoted.audioMessage;
+                mediaType = 'audio';
+                ext = quoted.audioMessage.ptt ? 'ogg' : 'mp3';
+            } else if (quoted?.documentMessage) {
+                const mime = String(quoted.documentMessage.mimetype || '');
+                if (mime.startsWith('video/')) {
+                    mediaMsg = quoted.documentMessage;
+                    mediaType = 'document';
+                    ext = 'mp4';
+                    isVideo = true;
+                } else if (mime.startsWith('audio/')) {
+                    mediaMsg = quoted.documentMessage;
+                    mediaType = 'document';
+                    ext = 'mp3';
+                }
+            }
+
+            if (!mediaMsg) {
+                return reply(
+                    `⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴠɪᴅᴇᴏ, ᴀᴜᴅɪᴏ, ᴏʀ ᴠᴏɪᴄᴇ ɴᴏᴛᴇ!*\n` +
+                    `_ᴇx: ʀᴇᴘʟʏ ᴛᴏ ᴀ ʀᴇᴇʟ/ꜱᴏɴɢ ᴡɪᴛʜ \`${p}find\`_`
+                );
+            }
+
+            log('FIND-START', `Processing ${mediaType} for Shazam...`);
+            await sock.sendMessage(from, { react: { text: '🎧', key: msg.key } });
+
+            let tempRaw = null;
+            let tempMp3 = null;
+
+            try {
+                tempRaw = await downloadToTemp(mediaMsg, mediaType, ext);
+                let uploadPath = tempRaw;
+
+                try {
+                    tempMp3 = await convertToMp3Temp(tempRaw);
+                    uploadPath = tempMp3;
+                } catch (convErr) {
+                    if (isVideo) throw new Error('FFmpeg MP3 conversion failed: ' + convErr.message);
+                    log('FIND-CONV-WARN', `Using direct audio (${convErr.message})`);
+                }
+
+                const uploaded = await uploadShazamMp3(uploadPath, `track_${Date.now()}.mp3`);
+                const apiUrl = `${API_BASE}/api/shazam?url=${encodeURIComponent(uploaded.url)}`;
+                const data = await fetchWithRetry(apiUrl, 'SHAZAM', 3, 45000);
+                const r = data.result;
+
+                if (!r?.title) {
+                    throw new Error('Song could not be recognized.');
+                }
+
+                const genres = Array.isArray(r.genres) && r.genres.length ? r.genres.join(', ') : null;
+                const infoLines = [
+                    `*🎵 ᴛɪᴛʟᴇ:* ${r.title}`,
+                    r.artist ? `*🎤 ᴀʀᴛɪꜱᴛ:* ${r.artist}` : null,
+                    r.album ? `*💿 ᴀʟʙᴜᴍ:* ${r.album}` : null,
+                    r.duration ? `*⏱️ ᴅᴜʀᴀᴛɪᴏɴ:* ${r.duration}` : null,
+                    r.release_date ? `*📅 ʀᴇʟᴇᴀꜱᴇᴅ:* ${r.release_date}` : null,
+                    r.label ? `*🏷️ ʟᴀʙᴇʟ:* ${r.label}` : null,
+                    genres ? `*🎼 ɢᴇɴʀᴇ:* ${genres}` : null
+                ].filter(Boolean).join('\n');
+
+                const caption =
+                    `*🎧 ɴᴏʀᴀ ꜱᴏɴɢ ꜰɪɴᴅᴇʀ*\n` +
+                    `━━━━━━━━━━━━━━━━━━\n` +
+                    `${infoLines}\n` +
+                    `━━━━━━━━━━━━━━━━━━\n` +
+                    `_💡 Tip: Type \`${p}lyrics ${r.title}\` for lyrics!_\n\n` +
+                    (footerText || NORA_FOOTER);
+
+                await sock.sendMessage(from, { text: caption }, { quoted: msg });
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch (err) {
+                log('FIND-ERR', err.message);
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                reply(`❌ *ꜱᴏɴɢ ꜰɪɴᴅ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } finally {
+                await cleanup(tempRaw, tempMp3);
+            }
+        }
+    }
 ];

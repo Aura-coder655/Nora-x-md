@@ -8,6 +8,36 @@ const TIMEOUT_MS = 30 * 1000; // Silent 30s timeout
 const pokeByMsgId = new Map();
 const scrambleByMsgId = new Map();
 
+const POKE_FULL_GUIDE =
+    `╭━━〔 *⚔️ ᴘᴏᴋᴇ́ᴍᴏɴ ʙᴀᴛᴛʟᴇ — ꜰᴜʟʟ ɢᴜɪᴅᴇ* 〕━━╮\n\n` +
+    `*🚀 1. ʜᴏᴡ ᴛᴏ ꜱᴛᴀʀᴛ ᴀ ᴍᴀᴛᴄʜ*\n` +
+    `• *ᴠꜱ ᴀɪ (ꜱᴏʟᴏ):* \`.pokebattle <pokemon>\` → Reply *start*\n` +
+    `• *ᴠꜱ ꜰʀɪᴇɴᴅ (ᴘᴠᴘ):* \`.pokebattle @user <pokemon>\` → Tagged player replies *start <pokemon>* or *reject*\n` +
+    `• *ᴄʜᴇᴄᴋ ꜱᴛᴀᴛꜱ:* \`.pokemon <name>\`\n\n` +
+    `*📊 2. ᴜɴᴅᴇʀꜱᴛᴀɴᴅɪɴɢ ꜱᴛᴀᴛꜱ*\n` +
+    `• *ʜᴘ* — Health bar. Drop enemy HP to *0* to win!\n` +
+    `• *ᴀᴛᴋ* — Physical \`[PHY]\` attack power\n` +
+    `• *ᴅᴇꜰ* — Blocks enemy Physical \`[PHY]\` attacks\n` +
+    `• *ꜱᴘᴀ* — Special \`[SPC]\` attack power\n` +
+    `• *ꜱᴘᴅ* — Blocks enemy Special \`[SPC]\` attacks\n` +
+    `• *ꜱᴘᴇ* — Higher \`SPE\` strikes *first*!\n\n` +
+    `*🎮 3. ʙᴀᴛᴛʟᴇ ᴍᴏᴠᴇꜱ (ʀᴇᴘʟʏ ᴛᴏ ʙᴀᴛᴛʟᴇ ᴄᴀʀᴅ)*\n` +
+    `• *1* — *ᴛᴀᴄᴋʟᴇ \`[PHY]\`* _(ATK vs DEF — best vs low-DEF)_\n` +
+    `• *2* — *[ᴛʏᴘᴇ] ʙʟᴀꜱᴛ \`[SPC]\`* _(SPA vs SPD + 1.5×–2× Type Boost 🔥)_\n` +
+    `• *3* — *ᴘᴏᴛɪᴏɴ (+25% ʜᴘ)* _(Once per match!)_\n` +
+    `• *4* — *ꜱᴜʀʀᴇɴᴅᴇʀ* | *stop* — End match\n\n` +
+    `*🧠 4. ᴘʀᴏ ᴛɪᴘꜱ*\n` +
+    `• Read stats! Example: *Blissey* has \`DEF:10\` & \`SPD:135\` — hit it with *1 [PHY]*, not *2 [SPC]*!\n` +
+    `• Use Type Advantage (Fire > Grass/Ice/Steel, Water > Fire/Ground/Rock, Electric > Water/Flying).\n` +
+    `• Save your Potion (*3*) for when HP drops below 40%.\n\n` +
+    `*🏆 5. ʀᴜʟᴇꜱ & xᴘ*\n` +
+    `• *ᴡɪɴ:* +100 XP _(3+ Win Streak = +20 Bonus 🔥)_\n` +
+    `• *ʟᴏꜱꜱ:* +40 XP | *ꜱᴜʀʀᴇɴᴅᴇʀ:* +10 XP\n` +
+    `• Only match players can reply • 30s turn timeout\n` +
+    `• Check rank: \`.xp\` & \`.leaderboard\`\n` +
+    `╰━━━━━━━━━━━━━━━━━━━━━━╯` +
+    NORA_FOOTER;
+
 const AI_POKEMON_POOL = [
     'charizard', 'blastoise', 'venusaur', 'gengar', 'lucario',
     'greninja', 'dragonite', 'snorlax', 'gyarados', 'alakazam',
@@ -139,18 +169,22 @@ function formatBattleCard(battle, headerNote = '') {
     const curPlayer = battle.turn === 1 ? p1 : p2;
     const p1Tag = formatPlayerTag(p1.jid);
     const p2Tag = battle.isAI ? `🤖 *NORA AI (Lvl 15)*` : formatPlayerTag(p2.jid);
+    const spType = (curPlayer.poke.types[0] || 'normal').toUpperCase();
 
     return (
         `${headerNote ? headerNote + '\n\n' : ''}` +
         `*⚔️ ᴘᴏᴋᴇ́ᴍᴏɴ ʙᴀᴛᴛʟᴇ*\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `🔴 *${p1.poke.name}* — ${p1Tag}\n` +
-        `HP: ${hpBar(p1.poke.hp, p1.poke.maxHp)} *${p1.poke.hp}/${p1.poke.maxHp}*\n\n` +
+        `HP: ${hpBar(p1.poke.hp, p1.poke.maxHp)} *${p1.poke.hp}/${p1.poke.maxHp}*\n` +
+        `📊 ATK:${p1.poke.atk} • DEF:${p1.poke.def} • SPA:${p1.poke.spAtk} • SPD:${p1.poke.spDef} • SPE:${p1.poke.speed}\n\n` +
         `🔵 *${p2.poke.name}* — ${p2Tag}\n` +
         `HP: ${hpBar(p2.poke.hp, p2.poke.maxHp)} *${p2.poke.hp}/${p2.poke.maxHp}*\n` +
+        `📊 ATK:${p2.poke.atk} • DEF:${p2.poke.def} • SPA:${p2.poke.spAtk} • SPD:${p2.poke.spDef} • SPE:${p2.poke.speed}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
         `🎯 *ᴛᴜʀɴ:* ${battle.turn === 1 ? p1Tag : p2Tag} (*${curPlayer.poke.name}*)\n\n` +
-        `*Reply with:* *1* Tackle | *2* ${curPlayer.poke.types[0]?.toUpperCase()} Blast | *3* Potion (${curPlayer.healed ? 'Used' : '+25%'}) | *4* Surrender | *stop*` +
+        `*Reply with:* *1* Tackle [PHY] | *2* ${spType} Blast [SPC] | *3* Potion (${curPlayer.healed ? 'Used' : '+25%'}) | *4* Surrender | *stop*\n` +
+        `_For more information, reply *guide*_` +
         NORA_FOOTER
     );
 }
@@ -256,6 +290,14 @@ module.exports = [
             if (!isP1 && !isP2) return false;
 
             const lower = text.toLowerCase();
+
+            // 📖 Send full guide without ending the match
+            if (['guide', 'help', 'info'].includes(lower)) {
+                battle.expiresAt = Date.now() + TIMEOUT_MS;
+                await sock.sendMessage(from, { text: POKE_FULL_GUIDE }, { quoted: msg });
+                return true;
+            }
+
             if (['stop', 'end', 'quit'].includes(lower)) {
                 pokeByMsgId.delete(stanzaId);
                 await sock.sendMessage(from, { text: `🛑 *ᴘᴏᴋᴇ́ᴍᴏɴ ʙᴀᴛᴛʟᴇ ꜱᴛᴏᴘᴘᴇᴅ!*${NORA_FOOTER}` }, { quoted: msg });
@@ -381,7 +423,7 @@ module.exports = [
                     const { dmg, mult } = calcDamage(activePlayer.poke, enemyPlayer.poke, isSpecial);
                     enemyPlayer.poke.hp = Math.max(0, enemyPlayer.poke.hp - dmg);
                     const effNote = mult > 1 ? ' *(Super Effective! 🔥)*' : '';
-                    const moveLabel = isSpecial ? `${activePlayer.poke.types[0]?.toUpperCase()} Blast` : 'Tackle';
+                    const moveLabel = isSpecial ? `${activePlayer.poke.types[0]?.toUpperCase()} Blast [SPC]` : 'Tackle [PHY]';
                     logLine = `💥 *${activePlayer.poke.name}* used *${moveLabel}* (*${dmg} DMG*)${effNote}!`;
                 }
 
@@ -414,7 +456,7 @@ module.exports = [
                         const { dmg, mult } = calcDamage(battle.p2.poke, battle.p1.poke, aiSpecial);
                         battle.p1.poke.hp = Math.max(0, battle.p1.poke.hp - dmg);
                         const effNote = mult > 1 ? ' *(Super Effective!)*' : '';
-                        const moveLabel = aiSpecial ? `${battle.p2.poke.types[0]?.toUpperCase()} Blast` : 'Tackle';
+                        const moveLabel = aiSpecial ? `${battle.p2.poke.types[0]?.toUpperCase()} Blast [SPC]` : 'Tackle [PHY]';
                         logLine += `\n🤖 *NORA AI's ${battle.p2.poke.name}* used *${moveLabel}* (*${dmg} DMG*)${effNote}!`;
                     }
 
@@ -446,6 +488,10 @@ module.exports = [
             const from = msg.key.remoteJid;
             const p1Ids = getSenderIds(sock, msg, sender);
 
+            if (['guide', 'help'].includes(args[0]?.toLowerCase())) {
+                return sock.sendMessage(from, { text: POKE_FULL_GUIDE }, { quoted: msg });
+            }
+
             if (['stop', 'end'].includes(args[0]?.toLowerCase())) {
                 const n = clearChatMatches(pokeByMsgId, from, p1Ids);
                 return reply(n ? '🛑 *ᴘᴏᴋᴇ́ᴍᴏɴ ʙᴀᴛᴛʟᴇ ꜱᴛᴏᴘᴘᴇᴅ!*' : '⚠️ *No active Pokémon battle found for you here.*');
@@ -465,9 +511,9 @@ module.exports = [
                 const p1Tag = formatPlayerTag(sender);
                 const howToPlay =
                     `*📖 ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ:*\n` +
-                    `• Reply *1* (Tackle), *2* (Special Blast), *3* (Heal +25% once), *4* (Surrender), or *stop*.\n` +
+                    `• Reply *1* Tackle [PHY] _(ATK vs DEF)_, *2* Special Blast [SPC] _(SPA vs SPD + Type Boost)_, *3* Heal (+25% once), *4* Surrender, or *stop*.\n` +
                     `• Win: *+100 XP* | Loss: *+40 XP* | Surrender: *+10 XP*\n` +
-                    `• _Only match players can reply. 30s turn timeout._\n\n`;
+                    `• _For more information, reply *guide*!_\n\n`;
 
                 if (!isPvP) {
                     const lobbyText =
@@ -475,7 +521,7 @@ module.exports = [
                         `🔴 ${p1Tag} (*${p1Poke.name}*)\n` +
                         `🔵 🤖 *NORA AI (Lvl 15)*\n\n` +
                         howToPlay +
-                        `👉 *Reply \`start\` to begin or \`stop\` to cancel!*` +
+                        `👉 *Reply \`start\` to begin, \`guide\` for full guide, or \`stop\` to cancel!*` +
                         NORA_FOOTER;
 
                     const sent = await sock.sendMessage(from, {
@@ -504,7 +550,7 @@ module.exports = [
                     `🔴 ${p1Tag} (*${p1Poke.name}*)\n` +
                     `🔵 ${p2Tag}\n\n` +
                     howToPlay +
-                    `👉 *${p2Tag}, reply \`start <pokemon>\` (e.g., \`start charizard\`) or \`reject\`!*` +
+                    `👉 *${p2Tag}, reply \`start <pokemon>\` (e.g., \`start charizard\`), \`guide\`, or \`reject\`!*` +
                     NORA_FOOTER;
 
                 const sent = await sock.sendMessage(from, {
