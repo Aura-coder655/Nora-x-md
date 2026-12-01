@@ -1,1 +1,192 @@
-function a0_0xac25(){const _0x15cb5d=['lI9WBhvNAw5Zl2DYB3vWl2DYB3vWmG','mti1nteYuKjZzfLO','tK9sqsbyie1e','vwj1BNr1','y3jLyxrLu2vYDMvY','mc4WlJaUma','Bg9Nz2vKt3v0','CMvXDwvZDfbHAxjPBMDdB2rL','oteWmdaWmdaWmdaW','4P2mieHHBMrSzxiGrxjYB3i6','u2vZC2LVBG','mtiXwfnXvvvc','BgLZDgvU','DxnLCG','cUkDJcbzB3uGBg9Nz2vKig91Dc4GugXLyxnLignOyw5Nzsb0AguGC2vZC2LVBIbPzc4','CgLUBW','zxHPDa','mtaXmKndBwjpqW','4PsdicbF4BsBYO/HTjJHTiCG','Bw9KzwXZ','D3jPDgvgAwXLu3LUyW','AM9PBG','lI9Oyw5KBgvYCW','u2nOzw1H','BwTKAxjtEw5J','zMf0ywW','cJ09pt09pt09pt09pt09pt09pt09pt09pt09pt09pt09pt09pq','BMv3C2XLDhrLCKzVBgXVDW','nJaWndi0Bezmvgr4','B3bLBG','C2vZC2LVBL9HDxrOx2LUzM8','4PsdicdIMQeGkUg0MmQa4Bsh6PYWYAP4oIOG','Aw52AxrL','nZu4sgnVvejN','Bg9N','ChjLzML4','BwvZC2fNzq','zNmTzxH0CMe','4PYfifnLC3nPB24GCMvZDg9YzwqGC3vJy2vZC2z1BgX5igzYB20Grgf0ywjHC2uH','mdaYovzIovLArLi0sujOotHLDvfntZff','q2HYB21L','B3v0Chv0','y29UBMvJDgLVBI51CgrHDgu','zMLUze9Uzq','C2LSzw50','mtCXruP4EMTw','lI9SAwiVzgjtEw5J','y29UBMvJDa','yM90tMfTzq','4PsdicbFYPZHTidHTkdHTiCG4BsaimM0YARHTitHTiCG4BshEog0Mog0H8QaYARHTiFjTog0Hog0HYfFcG','C2v0DgLUz3m','mJq5nJC1m2HlzxnctW','zxjYB3i','zw5K','4P2mierHDgfIyxnLievYCM9YoG','lI9JB25MAwC','CMvWBgfJzq','zxHPC3rZu3LUyW','8j+mKcbivfrqifnLCNzLCIbSAxn0zw5PBMCGB24GCg9YDca','mJbXuNfiugu','Bw9Uz29VC2u','Cgf0Aa','zNvUy3rPB24','nteWmJKWCwfPuhbr','mJKXoduYuLzNsNzP','4PYfifLVDsbZDwnJzxnZzNvSBhKGy29UBMvJDgvKiq','4Bsn4BshYBtHTjWG4BsB4BspimMI4Bsh4BsBioQCSEg0M+g0GmQa4BsB4Bsh4BsflL8k','y3jLzhm','mti3mJm2B3HWD3rj','CMvNAxn0zxjLza','4PwW4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4Psb4PwVcGO','y3jLzhmUANnVBG','C2vZC2LVBKrHDge','Bw9KzwW','BMv3C2XLDhrLCK1LDgfKyxrH','mJaUmc4Wna','CM1tEw5J','8j+xKE+4JYbcywqGC2vZC2LVBIbKzwXLDgvKlIbszxn0yxj0ihbHBMvSihrVihbHAxiGywDHAw4U','wYdWN5sLifbbsvjjtKCGq09ersbDidOG','Aw5PDa','x+g0Mog0J+g0OEg0H8Qa4Bsh4BsfimQzYO8GYBtHTi/kGog0Gcb4iog0JEg0Hv8','Bwf0y2G','zgLZy29UBMvJDa','D3jPDgvizwfK','B3DUzxjoDw1Izxi','Dgv4Dc9WBgfPBG','Ahr0Ca','C3rYAw5NAwz5','8j+AGcbxzwXJB21LihrVia','8j+uHcbszwnVBM5Ly3rPBMCUlI4','A2v5CW','4P2mifnLC3nPB24GsuqGBM90igzVDw5KigLUierHDgfIyxnLlIbqBgvHC2uGz2vUzxjHDguGysbUzxCGugfPCMLUzYbdB2rLlG'];a0_0xac25=function(){return _0x15cb5d;};return a0_0xac25();}const a0_0x1f704d=a0_0x33f2;(function(_0x3e7069,_0x299494){const _0x3ac950=a0_0x33f2,_0x2b8613=_0x3e7069();while(!![]){try{const _0x10f9bb=-parseInt(_0x3ac950(0x148))/0x1*(-parseInt(_0x3ac950(0x158))/0x2)+parseInt(_0x3ac950(0x11b))/0x3+parseInt(_0x3ac950(0x153))/0x4+parseInt(_0x3ac950(0x116))/0x5*(parseInt(_0x3ac950(0x11f))/0x6)+parseInt(_0x3ac950(0x10e))/0x7+-parseInt(_0x3ac950(0x138))/0x8*(parseInt(_0x3ac950(0x108))/0x9)+parseInt(_0x3ac950(0x11a))/0xa*(-parseInt(_0x3ac950(0x142))/0xb);if(_0x10f9bb===_0x299494)break;else _0x2b8613['push'](_0x2b8613['shift']());}catch(_0x587ba8){_0x2b8613['push'](_0x2b8613['shift']());}}}(a0_0xac25,0x34027));function a0_0x33f2(_0x5b4865,_0x59c82c){_0x5b4865=_0x5b4865-0xfe;const _0xac2504=a0_0xac25();let _0x33f20a=_0xac2504[_0x5b4865];if(a0_0x33f2['xtVEmK']===undefined){var _0x530923=function(_0x3eb9d8){const _0x4c5dde='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0x255118='',_0x1d0afc='';for(let _0x58adc0=0x0,_0x2f9060,_0x1b079a,_0x313bf2=0x0;_0x1b079a=_0x3eb9d8['charAt'](_0x313bf2++);~_0x1b079a&&(_0x2f9060=_0x58adc0%0x4?_0x2f9060*0x40+_0x1b079a:_0x1b079a,_0x58adc0++%0x4)?_0x255118+=String['fromCharCode'](0xff&_0x2f9060>>(-0x2*_0x58adc0&0x6)):0x0){_0x1b079a=_0x4c5dde['indexOf'](_0x1b079a);}for(let _0x38e3d1=0x0,_0x357c73=_0x255118['length'];_0x38e3d1<_0x357c73;_0x38e3d1++){_0x1d0afc+='%'+('00'+_0x255118['charCodeAt'](_0x38e3d1)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x1d0afc);};a0_0x33f2['YRRtnP']=_0x530923,a0_0x33f2['ErpGFL']={},a0_0x33f2['xtVEmK']=!![];}const _0x1293c7=_0xac2504[0x0];a0_0x33f2['FCPcHb']!==_0x1293c7&&(a0_0x33f2['ErpGFL']={},a0_0x33f2['FCPcHb']=_0x1293c7);const _0x1c93de=a0_0x33f2['ErpGFL'][_0x5b4865];return _0x1c93de===undefined?(_0x33f20a=a0_0x33f2['YRRtnP'](_0x33f20a),a0_0x33f2['ErpGFL'][_0x5b4865]=_0x33f20a):_0x33f20a=_0x1c93de,_0x33f20a;}const http=require(a0_0x1f704d(0x131)),{default:makeWASocket,useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion,makeCacheableSignalKeyStore,jidNormalizedUser}=require('@whiskeysockets/baileys'),pino=require(a0_0x1f704d(0x146)),fs=require(a0_0x1f704d(0x100)),path=require(a0_0x1f704d(0x118)),mongoose=require(a0_0x1f704d(0x117)),config=require(a0_0x1f704d(0x112)),messageHandler=require(a0_0x1f704d(0x14d)),{pullAllStores}=require(a0_0x1f704d(0x109)),CHANNEL_INVITE_CODE=a0_0x1f704d(0x102);let hasSentWelcome=![];const PORT=process.env.PORT||0xbb8;http[a0_0x1f704d(0x13b)]((_0x1d0afc,_0x58adc0)=>{const _0x31d41a=a0_0x1f704d;_0x58adc0[_0x31d41a(0x12e)](0xc8,{'Content-Type':_0x31d41a(0x130)}),_0x58adc0[_0x31d41a(0x110)]('NORA\x20X\x20MD\x20is\x20Running!\x0a');})[a0_0x1f704d(0x143)](PORT,a0_0x1f704d(0x13c),()=>{const _0x46c5a5=a0_0x1f704d;console[_0x46c5a5(0x159)](_0x46c5a5(0x115)+PORT);});const MONGO_URI=process.env.MONGO_URI||'mongodb+srv://achuttan629_db_user:Achu2009@cluster0.w2kou92.mongodb.net/NoraBot?retryWrites=true&w=majority';async function restoreSession(){const _0x2e3aab=a0_0x1f704d,_0x2f9060=path['join'](__dirname,'session_auth_info');if(!fs[_0x2e3aab(0x114)](_0x2f9060))fs[_0x2e3aab(0x14f)](_0x2f9060,{'recursive':!![]});const _0x1b079a=path[_0x2e3aab(0x14c)](_0x2f9060,_0x2e3aab(0x122));if(!fs[_0x2e3aab(0x114)](_0x1b079a)&&config['sessionId'])try{console[_0x2e3aab(0x159)]('⏳\x20Fetching\x20Session\x20data\x20for\x20['+config['sessionId']+']\x20from\x20Database...'),await mongoose[_0x2e3aab(0x10a)](MONGO_URI);const _0x313bf2=mongoose[_0x2e3aab(0x14a)][_0x2e3aab(0x141)]||mongoose[_0x2e3aab(0x124)](_0x2e3aab(0x141),new mongoose[(_0x2e3aab(0x14e))]({'sessionId':String,'sessionData':Object})),_0x38e3d1=await _0x313bf2[_0x2e3aab(0x106)]({'sessionId':config['sessionId']});_0x38e3d1&&_0x38e3d1[_0x2e3aab(0x123)]?(fs[_0x2e3aab(0x14b)](_0x1b079a,JSON[_0x2e3aab(0x132)](_0x38e3d1[_0x2e3aab(0x123)])),console[_0x2e3aab(0x159)](_0x2e3aab(0x101))):console[_0x2e3aab(0x159)](_0x2e3aab(0x136)),await mongoose[_0x2e3aab(0x12d)]();}catch(_0x357c73){console[_0x2e3aab(0x10f)](_0x2e3aab(0x111),_0x357c73[_0x2e3aab(0xff)]);}}function initGroup2(_0x121020){const _0x2e72f6=a0_0x1f704d;for(const _0x5263d3 of['./plugins/Group/group2',_0x2e72f6(0x137)]){try{const _0xfe3c52=require(_0x5263d3);if(typeof _0xfe3c52?.[_0x2e72f6(0x12a)]===_0x2e72f6(0x119)){_0xfe3c52[_0x2e72f6(0x12a)](_0x121020);return;}}catch{}}}async function autoJoinChannel(_0x1dda5f){const _0x222e3c=a0_0x1f704d;try{if(typeof _0x1dda5f[_0x222e3c(0x125)]===_0x222e3c(0x119)&&typeof _0x1dda5f[_0x222e3c(0x152)]===_0x222e3c(0x119)){const _0x3cc5ad=await _0x1dda5f['newsletterMetadata'](_0x222e3c(0x157),CHANNEL_INVITE_CODE);_0x3cc5ad?.['id']&&await _0x1dda5f[_0x222e3c(0x152)](_0x3cc5ad['id']);}}catch{}}async function startBot(){const _0x4fd752=a0_0x1f704d;await restoreSession(),await pullAllStores();const {state:_0x1f64b0,saveCreds:_0x171b0b}=await useMultiFileAuthState(_0x4fd752(0x155)),{version:_0x169cc0}=await fetchLatestBaileysVersion(),_0x55f30f=makeWASocket({'version':_0x169cc0,'logger':pino({'level':_0x4fd752(0x107)}),'printQRInTerminal':![],'auth':{'creds':_0x1f64b0['creds'],'keys':makeCacheableSignalKeyStore(_0x1f64b0[_0x4fd752(0x135)],pino({'level':_0x4fd752(0x150)}))},'browser':[_0x4fd752(0x13a),_0x4fd752(0x103),_0x4fd752(0x126)],'syncFullHistory':![],'generateHighQualityLinkPreview':![],'markOnlineOnConnect':!![]});initGroup2(_0x55f30f),!_0x55f30f['authState'][_0x4fd752(0x11e)][_0x4fd752(0x120)]&&setTimeout(async()=>{const _0x38f9f5=_0x4fd752;if(config[_0x38f9f5(0x12f)]&&config[_0x38f9f5(0x12f)]!==_0x38f9f5(0x13f))try{const _0x520972=await _0x55f30f[_0x38f9f5(0x13e)](config[_0x38f9f5(0x12f)]);console[_0x38f9f5(0x159)](_0x38f9f5(0x151)),console[_0x38f9f5(0x159)](_0x38f9f5(0x129)+_0x520972?.[_0x38f9f5(0x12c)](/.{1,4}/g)?.[_0x38f9f5(0x14c)]('-')),console[_0x38f9f5(0x159)]('====================================\x0a');}catch{}},0xbb8),_0x55f30f['ev']['on'](_0x4fd752(0x105),async _0x364d11=>{const _0x3fc766=_0x4fd752,{connection:_0x511b0e,lastDisconnect:_0x71d9bc}=_0x364d11;if(_0x511b0e==='close'){const _0x495bfc=_0x71d9bc?.[_0x3fc766(0x10f)]?.[_0x3fc766(0x104)]?.['statusCode'];if(_0x495bfc===DisconnectReason[_0x3fc766(0x13d)]||_0x495bfc===0x1f4){console[_0x3fc766(0x159)](_0x3fc766(0x145)),console[_0x3fc766(0x159)]('⚠️\x20Please\x20change\x20your\x20session\x20id\x20if\x20you\x20face\x20any\x20error\x20in\x20bot.\x0a');try{fs[_0x3fc766(0x127)](path[_0x3fc766(0x14c)](__dirname,'session_auth_info'),{'recursive':!![],'force':!![]}),console[_0x3fc766(0x159)](_0x3fc766(0x128)),process[_0x3fc766(0x147)](0x0);}catch{}}else console[_0x3fc766(0x159)](_0x3fc766(0x134)),startBot();}else{if(_0x511b0e===_0x3fc766(0x154)){const _0x5133d8=config[_0x3fc766(0x10d)]?.[_0x3fc766(0x10b)]||_0x3fc766(0x139);console['log'](_0x3fc766(0x151)),console[_0x3fc766(0x159)](_0x3fc766(0x133)+_0x5133d8),console[_0x3fc766(0x159)](_0x3fc766(0x11c)),console[_0x3fc766(0x159)]('====================================\x0a'),await autoJoinChannel(_0x55f30f);if(!hasSentWelcome){hasSentWelcome=!![];try{const _0x4f18ec=_0x55f30f['user']?.['id']?jidNormalizedUser(_0x55f30f[_0x3fc766(0x144)]['id']):config[_0x3fc766(0x12f)]?String(config[_0x3fc766(0x12f)])[_0x3fc766(0x113)](/\D/g,'')+'@s.whatsapp.net':null;if(_0x4f18ec){const _0x182221=config[_0x3fc766(0x10d)]?.[_0x3fc766(0xfe)]||'.',_0x4ff257='╭━━〔\x20*ɴᴏʀᴀ\x20x\x20ᴍᴅ\x20ᴄᴏɴɴᴇᴄᴛᴇᴅ*\x20〕━━╮\x0a'+'┃\x0a'+'┃\x20\x20✨\x20*ꜱᴛᴀᴛᴜꜱ:*\x20ᴏɴʟɪɴᴇ\x20&\x20ʀᴇᴀᴅʏ\x0a'+(_0x3fc766(0x156)+_0x182221+'\x0a')+'┃\x0a'+_0x3fc766(0x10c)+(_0x3fc766(0x149)+_0x182221+_0x3fc766(0x11d))+'┃\x0a'+_0x3fc766(0x121)+_0x3fc766(0x12b);await _0x55f30f['sendMessage'](_0x4f18ec,{'text':_0x4ff257});}}catch{}}}}}),_0x55f30f['ev']['on']('creds.update',_0x171b0b),_0x55f30f['ev']['on']('messages.upsert',async _0x3f19ca=>{const _0x408bfb=_0x4fd752;try{await messageHandler(_0x55f30f,_0x3f19ca);}catch(_0x568600){console[_0x408bfb(0x10f)](_0x408bfb(0x140),_0x568600[_0x408bfb(0xff)]);}});}startBot();
+const http = require('http');
+const {
+    default: makeWASocket,
+    useMultiFileAuthState,
+    DisconnectReason,
+    fetchLatestBaileysVersion,
+    makeCacheableSignalKeyStore,
+    jidNormalizedUser
+} = require('@whiskeysockets/baileys');
+const pino = require('pino');
+const fs = require('fs-extra');
+const path = require('path');
+const mongoose = require('mongoose');
+const config = require('./config');
+const messageHandler = require('./handlers');
+const { pullAllStores } = require('./lib/dbSync');
+
+const CHANNEL_INVITE_CODE = '0029Vb9YZFR4IBh98euQMO1E';
+let hasSentWelcome = false;
+
+// 🌐 Render Port Binding
+const PORT = process.env.PORT || 3000;
+http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('NORA X MD is Running!\n');
+}).listen(PORT, '0.0.0.0', () => {
+    console.log(`🌐 HTTP Server listening on port ${PORT}`);
+});
+
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://achuttan629_db_user:Achu2009@cluster0.w2kou92.mongodb.net/NoraBot?retryWrites=true&w=majority';
+
+async function restoreSession() {
+    const sessionDir = path.join(__dirname, 'session_auth_info');
+    if (!fs.existsSync(sessionDir)) fs.mkdirSync(sessionDir, { recursive: true });
+
+    const credsPath = path.join(sessionDir, 'creds.json');
+    if (!fs.existsSync(credsPath) && config.sessionId) {
+        try {
+            console.log(`⏳ Fetching Session data for [${config.sessionId}] from Database...`);
+            await mongoose.connect(MONGO_URI);
+
+            const SessionModel = mongoose.models.Session || mongoose.model('Session', new mongoose.Schema({
+                sessionId: String,
+                sessionData: Object
+            }));
+
+            const session = await SessionModel.findOne({ sessionId: config.sessionId });
+
+            if (session && session.sessionData) {
+                fs.writeFileSync(credsPath, JSON.stringify(session.sessionData));
+                console.log('✅ Session restored successfully from Database!');
+            } else {
+                console.log('❌ Session ID not found in Database. Please generate a new Pairing Code.');
+            }
+            await mongoose.disconnect();
+        } catch (err) {
+            console.error('❌ Database Error:', err.message);
+        }
+    }
+}
+
+function initGroup2(sock) {
+    for (const p of ['./plugins/Group/group2', './plugins/group/group2']) {
+        try {
+            const g2 = require(p);
+            if (typeof g2?.init === 'function') {
+                g2.init(sock);
+                return;
+            }
+        } catch {}
+    }
+}
+
+async function autoJoinChannel(sock) {
+    try {
+        if (typeof sock.newsletterMetadata === 'function' && typeof sock.newsletterFollow === 'function') {
+            const meta = await sock.newsletterMetadata('invite', CHANNEL_INVITE_CODE);
+            if (meta?.id) {
+                await sock.newsletterFollow(meta.id);
+            }
+        }
+    } catch {}
+}
+
+async function startBot() {
+    await restoreSession();
+    await pullAllStores();
+
+    const { state, saveCreds } = await useMultiFileAuthState('session_auth_info');
+    const { version } = await fetchLatestBaileysVersion();
+
+    const sock = makeWASocket({
+        version,
+        logger: pino({ level: 'silent' }),
+        printQRInTerminal: false,
+        auth: {
+            creds: state.creds,
+            keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'fatal' })),
+        },
+        browser: ['Ubuntu', 'Chrome', '20.0.04'],
+        syncFullHistory: false,
+        generateHighQualityLinkPreview: false,
+        markOnlineOnConnect: true
+    });
+
+    // 🛡️ Attach group2 (antilink, antipromote, antidemote, antidelete)
+    initGroup2(sock);
+
+    if (!sock.authState.creds.registered) {
+        setTimeout(async () => {
+            if (config.ownerNumber && config.ownerNumber !== '910000000000') {
+                try {
+                    const code = await sock.requestPairingCode(config.ownerNumber);
+                    console.log(`\n====================================`);
+                    console.log(`[ 🔥 PAIRING CODE ] : ${code?.match(/.{1,4}/g)?.join('-')}`);
+                    console.log(`====================================\n`);
+                } catch {}
+            }
+        }, 3000);
+    }
+
+    sock.ev.on('connection.update', async (update) => {
+        const { connection, lastDisconnect } = update;
+
+        if (connection === 'close') {
+            const statusCode = lastDisconnect?.error?.output?.statusCode;
+
+            if (statusCode === DisconnectReason.loggedOut || statusCode === 500) {
+                console.log('\n❌ You logged out. Please change the session id.');
+                console.log('⚠️ Please change your session id if you face any error in bot.\n');
+
+                try {
+                    fs.rmSync(path.join(__dirname, 'session_auth_info'), { recursive: true, force: true });
+                    console.log('🗑️ Bad session deleted. Restart panel to pair again.');
+                    process.exit(0);
+                } catch {}
+            } else {
+                console.log('🔄 Reconnecting...');
+                startBot();
+            }
+        } else if (connection === 'open') {
+            const botName = config.settings?.botName || 'NORA X MD';
+
+            console.log(`\n====================================`);
+            console.log(`🚀 Welcome to ${botName}`);
+            console.log(`✅ You successfully connected!`);
+            console.log(`====================================\n`);
+
+            // 📢 Auto-join WhatsApp Channel
+            await autoJoinChannel(sock);
+
+            // 💬 Send Connected Message to PM (once per boot)
+            if (!hasSentWelcome) {
+                hasSentWelcome = true;
+                try {
+                    const targetJid = sock.user?.id
+                        ? jidNormalizedUser(sock.user.id)
+                        : (config.ownerNumber ? `${String(config.ownerNumber).replace(/\D/g, '')}@s.whatsapp.net` : null);
+
+                    if (targetJid) {
+                        const prefix = config.settings?.prefix || '.';
+                        const welcomeText =
+                            `╭━━〔 *ɴᴏʀᴀ x ᴍᴅ ᴄᴏɴɴᴇᴄᴛᴇᴅ* 〕━━╮\n` +
+                            `┃\n` +
+                            `┃  ✨ *ꜱᴛᴀᴛᴜꜱ:* ᴏɴʟɪɴᴇ & ʀᴇᴀᴅʏ\n` +
+                            `┃  ⚡ *ᴘʀᴇꜰɪx:* ${prefix}\n` +
+                            `┃\n` +
+                            `┃  _ʜᴀᴠᴇ ᴀ ɴɪᴄᴇ ᴇxᴘᴇʀɪᴇɴᴄᴇ!_\n` +
+                            `┃  _ᴛʏᴘᴇ ${prefix}ᴍᴇɴᴜ ᴛᴏ ɢᴇᴛ ꜱᴛᴀʀᴛᴇᴅ._\n` +
+                            `┃\n` +
+                            `╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                            `_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ x ᴍᴅ_`;
+
+                        await sock.sendMessage(targetJid, { text: welcomeText });
+                    }
+                } catch {}
+            }
+        }
+    });
+
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('messages.upsert', async (chatUpdate) => {
+        try {
+            await messageHandler(sock, chatUpdate);
+        } catch (err) {
+            console.error('❌ Handler Error:', err.message);
+        }
+    });
+}
+
+startBot();
