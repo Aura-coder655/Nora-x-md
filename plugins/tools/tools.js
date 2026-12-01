@@ -548,11 +548,18 @@ module.exports = [
         category: 'tools',
         async execute(sock, msg, args, { reply, prefix }) {
             const from = msg.key.remoteJid;
-            const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+            const contextInfo = msg.message?.extendedTextMessage?.contextInfo;
+            const stanzaId = contextInfo?.stanzaId;
+
+            // Check RAM cache first (has intact url + mediaKey), fallback to quotedMessage
+            const cachedMsg = stanzaId && global.vvCache?.get(stanzaId);
+            const rawQuoted = cachedMsg || contextInfo?.quotedMessage;
 
             if (!rawQuoted) {
                 return reply(`⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴠɪᴇᴡ-ᴏɴᴄᴇ ɪᴍᴀɢᴇ, ᴠɪᴅᴇᴏ, ᴏʀ ᴠᴏɪᴄᴇ ɴᴏᴛᴇ ᴡɪᴛʜ ${prefix}vv*`);
             }
+
+            log('VV-SOURCE', cachedMsg ? `Loaded from vvCache (ID: ${stanzaId})` : 'Loaded from quotedMessage');
 
             // Deep unwrap nested ephemeral / viewOnce wrappers
             let unwrapped = unwrapBasic(rawQuoted);
@@ -597,9 +604,9 @@ module.exports = [
             log('VV-DEBUG', `Type: ${mediaType} | url: ${hasUrl} | directPath: ${hasDirectPath} | mediaKey: ${hasMediaKey}`);
 
             if (!hasUrl && !hasDirectPath) {
-                log('VV-ERR', 'Media URL & directPath missing (already opened, expired, or quoted from WA Web).');
+                log('VV-ERR', 'Media URL & directPath missing (sent before bot started, already opened, or stripped by WA).');
                 await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                return reply('⚠️ *ᴠɪᴇᴡ-ᴏɴᴄᴇ ᴍᴇᴅɪᴀ ᴇxᴘɪʀᴇᴅ ᴏʀ ᴀʟʀᴇᴀᴅʏ ᴏᴘᴇɴᴇᴅ!*\n_Reply from phone before opening it._');
+                return reply('⚠️ *ᴠɪᴇᴡ-ᴏɴᴄᴇ ᴍᴇᴅɪᴀ ᴇxᴘɪʀᴇᴅ ᴏʀ ɴᴏᴛ ᴄᴀᴄʜᴇᴅ!*\n_Note: Only view-once messages received while Nora is online can be recovered if WhatsApp strips the link._');
             }
 
             if (!hasMediaKey) {
