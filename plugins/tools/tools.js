@@ -541,7 +541,7 @@ module.exports = [
         }
     },
 
-    // 👁️ 6. VV
+   // 👁️ 6. VV
     {
         command: 'vv',
         aliases: ['viewonce', 'rvo', 'reveal'],
@@ -554,25 +554,58 @@ module.exports = [
                 return reply(`⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴠɪᴇᴡ-ᴏɴᴄᴇ ɪᴍᴀɢᴇ, ᴠɪᴅᴇᴏ, ᴏʀ ᴠᴏɪᴄᴇ ɴᴏᴛᴇ ᴡɪᴛʜ ${prefix}vv*`);
             }
 
-            const base = unwrapBasic(rawQuoted);
-            const voWrapper =
-                base?.viewOnceMessage?.message ||
-                base?.viewOnceMessageV2?.message ||
-                base?.viewOnceMessageV2Extension?.message ||
-                base;
+            // Deep unwrap nested ephemeral / viewOnce wrappers
+            let unwrapped = unwrapBasic(rawQuoted);
+            let isViewOnceWrapper = false;
+
+            while (unwrapped) {
+                if (unwrapped.ephemeralMessage?.message) {
+                    unwrapped = unwrapped.ephemeralMessage.message;
+                } else if (unwrapped.viewOnceMessage?.message) {
+                    isViewOnceWrapper = true;
+                    unwrapped = unwrapped.viewOnceMessage.message;
+                } else if (unwrapped.viewOnceMessageV2?.message) {
+                    isViewOnceWrapper = true;
+                    unwrapped = unwrapped.viewOnceMessageV2.message;
+                } else if (unwrapped.viewOnceMessageV2Extension?.message) {
+                    isViewOnceWrapper = true;
+                    unwrapped = unwrapped.viewOnceMessageV2Extension.message;
+                } else {
+                    break;
+                }
+            }
 
             let mediaMsg = null, mediaType = null, ext = 'bin';
 
-            if (voWrapper?.imageMessage && (base?.viewOnceMessage || base?.viewOnceMessageV2 || base?.viewOnceMessageV2Extension || voWrapper.imageMessage.viewOnce)) {
-                mediaMsg = voWrapper.imageMessage; mediaType = 'image'; ext = 'jpg';
-            } else if (voWrapper?.videoMessage && (base?.viewOnceMessage || base?.viewOnceMessageV2 || base?.viewOnceMessageV2Extension || voWrapper.videoMessage.viewOnce)) {
-                mediaMsg = voWrapper.videoMessage; mediaType = 'video'; ext = 'mp4';
-            } else if (voWrapper?.audioMessage && (base?.viewOnceMessage || base?.viewOnceMessageV2 || base?.viewOnceMessageV2Extension || voWrapper.audioMessage.viewOnce)) {
-                mediaMsg = voWrapper.audioMessage; mediaType = 'audio'; ext = 'ogg';
+            if (unwrapped?.imageMessage && (isViewOnceWrapper || unwrapped.imageMessage.viewOnce)) {
+                mediaMsg = unwrapped.imageMessage; mediaType = 'image'; ext = 'jpg';
+            } else if (unwrapped?.videoMessage && (isViewOnceWrapper || unwrapped.videoMessage.viewOnce)) {
+                mediaMsg = unwrapped.videoMessage; mediaType = 'video'; ext = 'mp4';
+            } else if (unwrapped?.audioMessage && (isViewOnceWrapper || unwrapped.audioMessage.viewOnce)) {
+                mediaMsg = unwrapped.audioMessage; mediaType = 'audio'; ext = 'ogg';
             }
 
             if (!mediaMsg) {
+                log('VV-SKIP', `Not a view-once message. Keys: ${Object.keys(unwrapped || {}).join(', ')}`);
                 return reply('⚠️ *ᴛʜᴀᴛ ɪꜱ ɴᴏᴛ ᴀ ᴠɪᴇᴡ-ᴏɴᴄᴇ ᴍᴇꜱꜱᴀɢᴇ!*');
+            }
+
+            const hasUrl = Boolean(mediaMsg.url);
+            const hasDirectPath = Boolean(mediaMsg.directPath);
+            const hasMediaKey = Boolean(mediaMsg.mediaKey);
+
+            log('VV-DEBUG', `Type: ${mediaType} | url: ${hasUrl} | directPath: ${hasDirectPath} | mediaKey: ${hasMediaKey}`);
+
+            if (!hasUrl && !hasDirectPath) {
+                log('VV-ERR', 'Media URL & directPath missing (already opened, expired, or quoted from WA Web).');
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                return reply('⚠️ *ᴠɪᴇᴡ-ᴏɴᴄᴇ ᴍᴇᴅɪᴀ ᴇxᴘɪʀᴇᴅ ᴏʀ ᴀʟʀᴇᴀᴅʏ ᴏᴘᴇɴᴇᴅ!*\n_Reply from phone before opening it._');
+            }
+
+            if (!hasMediaKey) {
+                log('VV-ERR', 'MediaKey missing — cannot decrypt view-once media.');
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                return reply('⚠️ *ᴄᴀɴɴᴏᴛ ᴅᴇᴄʀʏᴘᴛ ᴛʜɪꜱ ᴠɪᴇᴡ-ᴏɴᴄᴇ ᴍᴇᴅɪᴀ (ᴍɪꜱꜱɪɴɢ ᴍᴇᴅɪᴀ ᴋᴇʏ).*');
             }
 
             log('VV-START', `Revealing view-once ${mediaType}...`);
@@ -598,7 +631,7 @@ module.exports = [
                 log('VV-SUCCESS', `View-once ${mediaType} revealed!`);
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
             } catch (err) {
-                log('VV-ERR', err.message);
+                log('VV-ERR', `${err.message}`);
                 await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
                 reply(`❌ *ᴠᴠ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
             } finally {
