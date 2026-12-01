@@ -15,6 +15,11 @@ const YOUTUBE_HOSTS = new Set([
 
 const pendingYtMenus = new Map();
 
+function ytLog(tag, msg) {
+    const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    console.log(`[${t}] [YT-${tag}] : ${msg}`);
+}
+
 function cleanName(name) {
     return String(name || 'YouTube_Media')
         .replace(/[\\/:*?"<>|\r\n]+/g, '')
@@ -79,17 +84,37 @@ function getQuotedText(msg) {
     );
 }
 
-async function fetchJson(url, timeoutMs = 30000) {
+async function fetchJson(url, timeoutMs = 45000, label = 'API') {
+    const started = Date.now();
     const res = await fetch(url, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
         signal: AbortSignal.timeout(timeoutMs)
     });
-    if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-    return await res.json();
+    const ms = Date.now() - started;
+    const rawText = await res.text();
+
+    if (!res.ok) {
+        ytLog(`${label}-HTTP-ERR`, `HTTP ${res.status} (${ms}ms) | body: ${rawText.slice(0, 200)}`);
+        throw new Error(`API HTTP ${res.status}`);
+    }
+
+    try {
+        const json = JSON.parse(rawText);
+        ytLog(`${label}-OK`, `HTTP ${res.status} (${ms}ms) | status: ${json?.status} | quality: ${json?.result?.quality || 'n/a'} | dl: ${Boolean(json?.result?.download || json?.result?.audio_url)}`);
+        return json;
+    } catch (e) {
+        ytLog(`${label}-JSON-ERR`, `Invalid JSON (${ms}ms) | body: ${rawText.slice(0, 200)}`);
+        throw new Error(`Invalid JSON from API: ${e.message}`);
+    }
 }
 
 async function searchYts(query, limit = 5) {
-    const data = await fetchJson(`${API_BASE}/api/yts?q=${encodeURIComponent(query)}&limit=${limit}`);
+    ytLog('YTS', `Searching: "${query}" (limit: ${limit})`);
+    const data = await fetchJson(
+        `${API_BASE}/api/yts?q=${encodeURIComponent(query)}&limit=${limit}`,
+        30000,
+        'YTS'
+    );
     if (!data?.status || !Array.isArray(data.result) || !data.result.length) {
         throw new Error('No YouTube results found.');
     }
@@ -97,14 +122,23 @@ async function searchYts(query, limit = 5) {
 }
 
 async function fetchAvailableQualities(url) {
+    ytLog('QUALITIES-START', `Fetching ${QUALITIES.length} qualities in parallel for: ${url}`);
+    const started = Date.now();
+
     const settled = await Promise.allSettled(
         QUALITIES.map(async (q) => {
-            const data = await fetchJson(
-                `${API_BASE}/api/ytv?url=${encodeURIComponent(url)}&quality=${q}`,
-                25000
-            );
-            if (!data?.status || !data?.result?.download) return null;
-            return { reqQ: q, info: data.result };
+            const endpoint = `${API_BASE}/api/ytv?url=${encodeURIComponent(url)}&quality=${q}`;
+            try {
+                const data = await fetchJson(endpoint, 45000, `Q${q}`);
+                if (!data?.status || !data?.result?.download) {
+                    ytLog(`Q${q}-SKIP`, `status=${data?.status} | msg=${data?.message || data?.error || 'no download url'}`);
+                    return null;
+                }
+                return { reqQ: q, info: data.result };
+            } catch (err) {
+                ytLog(`Q${q}-FAIL`, `${err.name}: ${err.message}`);
+                return null;
+            }
         })
     );
 
@@ -123,7 +157,10 @@ async function fetchAvailableQualities(url) {
         }
 
         const dedupeKey = `${String(info.quality || reqQ).toLowerCase()}_${info.filesize || ''}`;
-        if (seenKeys.has(dedupeKey)) continue;
+        if (seenKeys.has(dedupeKey)) {
+            ytLog('DEDUPE', `Skipped duplicate Q${reqQ} (${dedupeKey})`);
+            continue;
+        }
         seenKeys.add(dedupeKey);
 
         options.push({
@@ -146,12 +183,14 @@ async function fetchAvailableQualities(url) {
         });
     }
 
+    ytLog('QUALITIES-DONE', `Found ${options.length} unique options in ${Date.now() - started}ms`);
     return { meta, options };
 }
 
 function bindYtReplyHandler(sock) {
     if (sock.__noraYtReplyBound) return;
     sock.__noraYtReplyBound = true;
+    ytLog('HANDLER', 'Reply handler bound to socket.');
 
     sock.ev.on('messages.upsert', async ({ messages }) => {
         if (!Array.isArray(messages) || !pendingYtMenus.size) return;
@@ -168,6 +207,7 @@ function bindYtReplyHandler(sock) {
                 if (!menu || menu.from !== m.key.remoteJid) continue;
 
                 const body = (ext?.text || '').trim();
+                ytLog('REPLY', `Menu ${stanzaId} | Reply: "${body}" | From: ${m.key.remoteJid}`);
                 if (!/^\d+$/.test(body)) continue;
 
                 const idx = parseInt(body, 10) - 1;
@@ -182,6 +222,7 @@ function bindYtReplyHandler(sock) {
 
                 const choice = menu.options[idx];
                 const safeTitle = cleanName(menu.title);
+                ytLog('DL-START', `Option #${idx + 1}: ${choice.label} (${choice.sizeText}) | URL: ${choice.download}`);
 
                 await sock.sendMessage(menu.from, { react: { text: '⬇️', key: m.key } });
 
@@ -219,8 +260,10 @@ function bindYtReplyHandler(sock) {
                     );
                 }
 
+                ytLog('DL-SUCCESS', `Sent ${choice.label} successfully!`);
                 await sock.sendMessage(menu.from, { react: { text: '✅', key: m.key } });
             } catch (err) {
+                ytLog('DL-ERR', `${err.message}`);
                 try {
                     await sock.sendMessage(m.key.remoteJid, { react: { text: '❌', key: m.key } });
                     await sock.sendMessage(
@@ -244,6 +287,7 @@ module.exports = [
 
             const from = msg.key.remoteJid;
             const raw = args.join(' ').trim() || getQuotedText(msg);
+            ytLog('CMD', `Input: "${raw}" | API_BASE: ${API_BASE}`);
 
             if (!raw) {
                 return reply(`⚠️ *Provide a YouTube link or search query!*\n_Ex: ${prefix || '.'}yt https://youtu.be/..._`);
@@ -261,6 +305,8 @@ module.exports = [
                     url = searchMeta?.url;
                     if (!url) throw new Error('No matching YouTube video found.');
                 }
+
+                ytLog('RESOLVED-URL', url);
 
                 const { meta, options } = await fetchAvailableQualities(url);
                 if (!options.length) {
@@ -301,7 +347,8 @@ module.exports = [
                             { image: { url: thumbnail }, caption: menuText },
                             { quoted: msg }
                         );
-                    } catch {
+                    } catch (imgErr) {
+                        ytLog('THUMB-ERR', `Fallback to text menu: ${imgErr.message}`);
                         sent = await sock.sendMessage(from, { text: menuText }, { quoted: msg });
                     }
                 } else {
@@ -314,6 +361,7 @@ module.exports = [
                     if (typeof timer.unref === 'function') timer.unref();
 
                     pendingYtMenus.set(menuId, { from, title, options, timer });
+                    ytLog('MENU-SAVED', `ID: ${menuId} | Options: ${options.length}`);
 
                     if (pendingYtMenus.size > 100) {
                         const oldestId = pendingYtMenus.keys().next().value;
@@ -325,6 +373,7 @@ module.exports = [
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
             } catch (err) {
+                ytLog('CMD-ERR', `${err.message}`);
                 await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
                 reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
             }
@@ -358,7 +407,9 @@ module.exports = [
                 }
 
                 const data = await fetchJson(
-                    `${API_BASE}/api/yta?url=${encodeURIComponent(targetUrl)}`
+                    `${API_BASE}/api/yta?url=${encodeURIComponent(targetUrl)}`,
+                    45000,
+                    'YTA'
                 );
                 const info = data?.result;
                 if (!data?.status || !info?.audio_url) {
@@ -382,6 +433,7 @@ module.exports = [
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
             } catch (err) {
+                ytLog('PLAY-ERR', `${err.message}`);
                 await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
                 reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
             }
@@ -404,6 +456,7 @@ module.exports = [
                 });
                 await reply(out.trim());
             } catch (err) {
+                ytLog('YTS-ERR', `${err.message}`);
                 reply(`❌ *Search failed:* ${err.message}`);
             }
         }
