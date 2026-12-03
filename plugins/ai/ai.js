@@ -2,10 +2,13 @@ const axios = require('axios');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+const MAX_RETRIES = 3;
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function unwrapMsg(m) {
     if (!m) return null;
+    if (m.deviceSentMessage) return unwrapMsg(m.deviceSentMessage.message);
     if (m.ephemeralMessage) return unwrapMsg(m.ephemeralMessage.message);
     if (m.viewOnceMessage) return unwrapMsg(m.viewOnceMessage.message);
     if (m.viewOnceMessageV2) return unwrapMsg(m.viewOnceMessageV2.message);
@@ -16,10 +19,29 @@ function unwrapMsg(m) {
 function getQuery(msg, args) {
     let query = args.join(' ').trim();
     if (!query) {
-        const q = unwrapMsg(msg.message?.extendedTextMessage?.contextInfo?.quotedMessage);
+        const root = unwrapMsg(msg.message);
+        const q = unwrapMsg(root?.extendedTextMessage?.contextInfo?.quotedMessage);
         query = q?.conversation || q?.extendedTextMessage?.text || q?.imageMessage?.caption || '';
     }
     return query.trim();
+}
+
+async function sendCalmError(sock, from, msg) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+    } catch {}
+}
+
+async function withRetry(fn, retries = MAX_RETRIES, delayMs = 1200) {
+    for (let attempt = 1; attempt <= retries; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            if (attempt >= retries) throw err;
+            await sleep(delayMs);
+        }
+    }
 }
 
 async function streamToBuffer(stream) {
@@ -32,7 +54,6 @@ async function uploadImageForMath(buffer) {
     const blob = new Blob([buffer], { type: 'image/jpeg' });
     const fileName = `math_${Date.now()}.jpg`;
 
-    // 1. Primary: Uguu.se
     try {
         const form = new FormData();
         form.append('files[]', blob, fileName);
@@ -46,7 +67,6 @@ async function uploadImageForMath(buffer) {
         if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
     } catch {}
 
-    // 2. Fallback: Catbox.moe
     const form = new FormData();
     form.append('reqtype', 'fileupload');
     form.append('fileToUpload', blob, fileName);
@@ -59,21 +79,40 @@ async function uploadImageForMath(buffer) {
     const text = (await res.text()).trim();
     if (res.ok && text.startsWith('http')) return text;
 
-    throw new Error('Failed to upload image for MathGPT.');
+    throw new Error('upload_failed');
 }
 
-async function fetchGpt4WithRetry(prompt, retries = 2) {
-    const apiURL = `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(prompt)}&model=5.6`;
-    for (let attempt = 1; attempt <= retries + 1; attempt++) {
-        try {
-            const { data } = await axios.get(apiURL, { timeout: 60000 });
-            if (data?.status && data?.result) return String(data.result);
-            throw new Error('Invalid API response');
-        } catch (err) {
-            if (attempt > retries) throw new Error(err.message || 'GPT-4 failed after retries.');
-            await sleep(1000);
+function createAiChatCommand(command, model, emoji, aliases = []) {
+    return {
+        command,
+        aliases,
+        category: 'ai',
+        async execute(sock, msg, args, { reply, prefix }) {
+            const from = msg.key.remoteJid;
+            const query = getQuery(msg, args);
+            if (!query) {
+                return reply(`⚠️ *Provide a prompt!*\n_Ex: ${prefix || '.'}${command} hey_`);
+            }
+
+            await sock.sendMessage(from, { react: { text: emoji, key: msg.key } });
+            try {
+                const answer = await withRetry(async () => {
+                    const { data } = await axios.get(
+                        `${API_BASE}/api/aichat?prompt=${encodeURIComponent(query)}&model=${encodeURIComponent(model)}`,
+                        { timeout: 60000 }
+                    );
+                    const resText = data?.result?.response;
+                    if (data?.status && resText) return String(resText).trim();
+                    throw new Error('empty');
+                });
+
+                await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
+                await sock.sendMessage(from, { text: answer }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
+            }
         }
-    }
+    };
 }
 
 module.exports = [
@@ -91,7 +130,15 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '🧠', key: msg.key } });
             try {
-                let aiResponse = await fetchGpt4WithRetry(query, 2);
+                let aiResponse = await withRetry(async () => {
+                    const { data } = await axios.get(
+                        `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(query)}&model=5.6`,
+                        { timeout: 60000 }
+                    );
+                    if (data?.status && data?.result) return String(data.result);
+                    throw new Error('empty');
+                });
+
                 aiResponse = aiResponse
                     .replace(/---\s*<Carousel[^>]*>[\s\S]*?<\/Carousel>/gi, '')
                     .replace(/<Carousel[^>]*>[\s\S]*?<\/Carousel>/gi, '')
@@ -102,9 +149,8 @@ module.exports = [
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
                 await sock.sendMessage(from, { text: aiResponse }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴀɪ ᴇʀʀᴏʀ: ${error.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -123,14 +169,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '🤖', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/claude?text=${encodeURIComponent(query)}`, { timeout: 60000 });
-                if (!data?.status || !data?.result) throw new Error('Claude did not return a response.');
+                const text = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/claude?text=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result) return String(data.result).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
-                await sock.sendMessage(from, { text: String(data.result).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴄʟᴀᴜᴅᴇ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -149,14 +197,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/ai?q=${encodeURIComponent(query)}`, { timeout: 60000 });
-                if (!data?.status || !data?.result) throw new Error('AI did not return a response.');
+                const text = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/ai?q=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result) return String(data.result).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-                await sock.sendMessage(from, { text: String(data.result).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴀɪ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -175,15 +225,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '🐋', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/deepseek?prompt=${encodeURIComponent(query)}`, { timeout: 60000 });
-                const answer = data?.result?.response;
-                if (!data?.status || !answer) throw new Error('DeepSeek did not return a response.');
+                const answer = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/deepseek?prompt=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result?.response) return String(data.result.response).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
-                await sock.sendMessage(from, { text: String(answer).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴅᴇᴇᴘꜱᴇᴇᴋ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text: answer }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -202,14 +253,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '💎', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/gemini?q=${encodeURIComponent(query)}`, { timeout: 60000 });
-                if (!data?.status || !data?.result) throw new Error('Gemini did not return a response.');
+                const text = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/gemini?q=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result) return String(data.result).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
-                await sock.sendMessage(from, { text: String(data.result).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ɢᴇᴍɪɴɪ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -252,15 +305,16 @@ module.exports = [
                     apiUrl = `${API_BASE}/api/mathgpt?q=${encodeURIComponent(query)}`;
                 }
 
-                const { data } = await axios.get(apiUrl, { timeout: 60000 });
-                const answer = data?.result?.answer;
-                if (!data?.status || !answer) throw new Error('MathGPT could not solve this problem.');
+                const answer = await withRetry(async () => {
+                    const { data } = await axios.get(apiUrl, { timeout: 60000 });
+                    if (data?.status && data?.result?.answer) return String(data.result.answer).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-                await sock.sendMessage(from, { text: String(answer).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴍᴀᴛʜɢᴘᴛ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text: answer }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -279,15 +333,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '📝', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/notegpt?prompt=${encodeURIComponent(query)}`, { timeout: 60000 });
-                const text = data?.result?.text;
-                if (!data?.status || !text) throw new Error('NoteGPT did not return notes.');
+                const text = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/notegpt?prompt=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result?.text) return String(data.result.text).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-                await sock.sendMessage(from, { text: String(text).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ɴᴏᴛᴇɢᴘᴛ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -306,15 +361,16 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '📖', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/storyai?text=${encodeURIComponent(query)}`, { timeout: 60000 });
-                const story = data?.result?.story;
-                if (!data?.status || !story) throw new Error('Story AI did not return a story.');
+                const story = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/storyai?text=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result?.story) return String(data.result.story).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
-                await sock.sendMessage(from, { text: String(story).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ꜱᴛᴏʀʏᴀɪ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text: story }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -333,16 +389,26 @@ module.exports = [
 
             await sock.sendMessage(from, { react: { text: '💬', key: msg.key } });
             try {
-                const { data } = await axios.get(`${API_BASE}/api/talkai?q=${encodeURIComponent(query)}`, { timeout: 60000 });
-                const response = data?.result?.response;
-                if (!data?.status || !response) throw new Error('Talk AI did not return a response.');
+                const response = await withRetry(async () => {
+                    const { data } = await axios.get(`${API_BASE}/api/talkai?q=${encodeURIComponent(query)}`, { timeout: 60000 });
+                    if (data?.status && data?.result?.response) return String(data.result.response).trim();
+                    throw new Error('empty');
+                });
 
                 await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
-                await sock.sendMessage(from, { text: String(response).trim() }, { quoted: msg });
-            } catch (error) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ ᴛᴀʟᴋᴀɪ ᴇʀʀᴏʀ: ${error.message}`);
+                await sock.sendMessage(from, { text: response }, { quoted: msg });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
-    }
+    },
+
+    // 10. AI CHAT HUB (Auto Fallback + 6 Models)
+    createAiChatCommand('aichat', 'auto', '⚡', ['chatbox', 'hub']),
+    createAiChatCommand('ark', 'ark', '🚀', ['arkai']),
+    createAiChatCommand('zag', 'zag', '⚡', ['zagai']),
+    createAiChatCommand('seek', 'seek', '🔎', ['seekai']),
+    createAiChatCommand('voiceai', 'voiceai', '🎙️', ['vai']),
+    createAiChatCommand('writer', 'writer', '✍️', ['writerai']),
+    createAiChatCommand('serv', 'serv', '🤖', ['servai'])
 ];

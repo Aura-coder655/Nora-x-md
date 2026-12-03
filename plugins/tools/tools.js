@@ -9,42 +9,52 @@ const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const execFileAsync = promisify(execFile);
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
 const NORA_FOOTER = '_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
-
-const log = (step, msg) => {
-    const time = new Date().toLocaleTimeString('en-US', { hour12: false });
-    console.log(`[${time}] [TOOLS-${step}] : ${msg}`);
-};
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+const MENU_TTL_MS = 5 * 60 * 1000;
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function fetchWithRetry(url, tag, retries = 3, timeout = 30000) {
-    let lastErr;
-    for (let i = 1; i <= retries; i++) {
-        try {
-            log(tag, `API Attempt ${i}/${retries}...`);
-            const { data } = await axios.get(url, { timeout });
-            if (data && data.status && data.result) {
-                return data;
-            }
-            throw new Error('Invalid API response format');
-        } catch (err) {
-            lastErr = err;
-            log(`${tag}-RETRY`, `Attempt ${i} failed (${err.message})`);
-            if (i < retries) await sleep(1200);
-        }
+// Reply-handler caches (auto-expire after 5 mins)
+const pendingFontMenus = new Map();
+const pendingRingtoneMenus = new Map();
+
+function savePending(map, menuId, payload) {
+    const timer = setTimeout(() => map.delete(menuId), MENU_TTL_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+    map.set(menuId, { ...payload, timer });
+    if (map.size > 100) {
+        const oldest = map.keys().next().value;
+        const old = map.get(oldest);
+        if (old?.timer) clearTimeout(old.timer);
+        map.delete(oldest);
     }
-    throw new Error(lastErr?.message || 'API failed after 3 retries');
 }
 
-function unwrapBasic(m) {
-    if (!m) return null;
-    if (m.ephemeralMessage) return unwrapBasic(m.ephemeralMessage.message);
-    if (m.documentWithCaptionMessage) return unwrapBasic(m.documentWithCaptionMessage.message);
-    return m;
+async function sendCalmError(sock, from, msg) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+    } catch {}
+}
+
+async function fetchWithRetry(url, retries = 3, timeout = 30000) {
+    for (let i = 1; i <= retries; i++) {
+        try {
+            const { data } = await axios.get(url, { timeout });
+            if (data && data.status && (data.result || data.styles)) {
+                return data;
+            }
+            throw new Error('invalid');
+        } catch (err) {
+            if (i === retries) throw err;
+            await sleep(1200);
+        }
+    }
 }
 
 function unwrapAll(m) {
     if (!m) return null;
+    if (m.deviceSentMessage) return unwrapAll(m.deviceSentMessage.message);
     if (m.ephemeralMessage) return unwrapAll(m.ephemeralMessage.message);
     if (m.viewOnceMessage) return unwrapAll(m.viewOnceMessage.message);
     if (m.viewOnceMessageV2) return unwrapAll(m.viewOnceMessageV2.message);
@@ -75,25 +85,17 @@ async function cleanup(...files) {
 async function convertToMp3Temp(inputPath) {
     const outPath = path.join(os.tmpdir(), `nova_shazam_${Date.now()}_${Math.floor(Math.random() * 10000)}.mp3`);
     await execFileAsync('ffmpeg', [
-        '-y',
-        '-i', inputPath,
-        '-t', '25',
-        '-vn',
-        '-acodec', 'libmp3lame',
-        '-ab', '128k',
-        '-ar', '44100',
-        outPath
+        '-y', '-i', inputPath, '-t', '25', '-vn',
+        '-acodec', 'libmp3lame', '-ab', '128k', '-ar', '44100', outPath
     ]);
     return outPath;
 }
 
-// Primary: Catbox -> Fallback: Uguu (used by .url & .qr)
 async function uploadMediaUrl(filePath, fileName) {
     const fileBuf = await fs.readFile(filePath);
     const blob = new Blob([fileBuf]);
 
     try {
-        log('URL-CATBOX', 'Uploading to Catbox (1/1)...');
         const form = new FormData();
         form.append('reqtype', 'fileupload');
         form.append('fileToUpload', blob, fileName);
@@ -105,18 +107,11 @@ async function uploadMediaUrl(filePath, fileName) {
             signal: AbortSignal.timeout(20000)
         });
         const text = (await res.text()).trim();
-        if (res.ok && text.startsWith('http')) {
-            log('URL-CATBOX', `Success: ${text}`);
-            return { url: text, host: 'Catbox' };
-        }
-        throw new Error(text || `HTTP ${res.status}`);
-    } catch (err) {
-        log('URL-CATBOX-FAIL', `Failed (${err.message}). Switching to Uguu...`);
-    }
+        if (res.ok && text.startsWith('http')) return { url: text, host: 'Catbox' };
+    } catch {}
 
     for (let i = 1; i <= 3; i++) {
         try {
-            log('URL-UGUU', `Uploading to Uguu (${i}/3)...`);
             const form = new FormData();
             form.append('files[]', blob, fileName);
 
@@ -129,28 +124,21 @@ async function uploadMediaUrl(filePath, fileName) {
 
             const data = await res.json();
             if (data?.success && data?.files?.[0]?.url) {
-                log('URL-UGUU', `Success: ${data.files[0].url}`);
                 return { url: data.files[0].url, host: 'Uguu' };
             }
-            throw new Error('Invalid Uguu response');
-        } catch (err) {
-            log('URL-UGUU-RETRY', `Attempt ${i} failed: ${err.message}`);
-            if (i < 3) await sleep(1200);
-        }
+        } catch {}
+        if (i < 3) await sleep(1200);
     }
 
-    throw new Error('Upload failed on both Catbox and Uguu.');
+    throw new Error('upload_failed');
 }
 
-// Primary: Uguu -> Fallback: Catbox (used by .find)
 async function uploadShazamMp3(filePath, fileName) {
     const fileBuf = await fs.readFile(filePath);
     const blob = new Blob([fileBuf], { type: 'audio/mpeg' });
 
-    // 1. Primary: Uguu
     for (let i = 1; i <= 2; i++) {
         try {
-            log('SHAZAM-UGUU', `Uploading MP3 to Uguu (${i}/2)...`);
             const form = new FormData();
             form.append('files[]', blob, fileName);
 
@@ -163,18 +151,12 @@ async function uploadShazamMp3(filePath, fileName) {
 
             const data = await res.json();
             if (data?.success && data?.files?.[0]?.url) {
-                log('SHAZAM-UGUU', `Success: ${data.files[0].url}`);
                 return { url: data.files[0].url, host: 'Uguu' };
             }
-            throw new Error('Invalid Uguu response');
-        } catch (err) {
-            log('SHAZAM-UGUU-FAIL', `Attempt ${i} failed: ${err.message}`);
-            if (i < 2) await sleep(1000);
-        }
+        } catch {}
+        if (i < 2) await sleep(1000);
     }
 
-    // 2. Fallback: Catbox
-    log('SHAZAM-CATBOX', 'Switching to Catbox fallback...');
     const form = new FormData();
     form.append('reqtype', 'fileupload');
     form.append('fileToUpload', blob, fileName);
@@ -186,12 +168,9 @@ async function uploadShazamMp3(filePath, fileName) {
         signal: AbortSignal.timeout(30000)
     });
     const text = (await res.text()).trim();
-    if (res.ok && text.startsWith('http')) {
-        log('SHAZAM-CATBOX', `Success: ${text}`);
-        return { url: text, host: 'Catbox' };
-    }
+    if (res.ok && text.startsWith('http')) return { url: text, host: 'Catbox' };
 
-    throw new Error('MP3 upload failed on both Uguu and Catbox.');
+    throw new Error('upload_failed');
 }
 
 const LANG_MAP = {
@@ -242,15 +221,13 @@ module.exports = [
         category: 'tools',
         async execute(sock, msg, args, { reply, prefix, sender }) {
             const from = msg.key.remoteJid;
-            const ctx = msg.message?.extendedTextMessage?.contextInfo;
+            const root = unwrapAll(msg.message);
+            const ctx = root?.extendedTextMessage?.contextInfo;
 
             let targetJid = null;
-
             if (args.length > 0) {
                 const digits = args.join('').replace(/[^0-9]/g, '');
-                if (digits.length >= 7) {
-                    targetJid = `${digits}@s.whatsapp.net`;
-                }
+                if (digits.length >= 7) targetJid = `${digits}@s.whatsapp.net`;
             } else if (ctx?.mentionedJid?.length > 0) {
                 targetJid = ctx.mentionedJid[0];
             } else if (ctx?.participant) {
@@ -263,7 +240,6 @@ module.exports = [
                 return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ ɴᴜᴍʙᴇʀ!*\n_ᴇx: ${prefix}getpp 919876543210_`);
             }
 
-            log('GETPP', `Fetching PP for: ${targetJid}`);
             await sock.sendMessage(from, { react: { text: '🔍', key: msg.key } });
 
             try {
@@ -273,7 +249,6 @@ module.exports = [
                         ppUrl = await sock.profilePictureUrl(targetJid, 'image');
                         if (ppUrl) break;
                     } catch (err) {
-                        log('GETPP-RETRY', `Attempt ${i}/3 failed: ${err.message}`);
                         if (i === 3) throw err;
                         await sleep(800);
                     }
@@ -284,12 +259,9 @@ module.exports = [
                     caption: `*👤 ᴘʀᴏꜰɪʟᴇ ᴘɪᴄᴛᴜʀᴇ*\n*ɴᴜᴍʙᴇʀ:* +${targetJid.split('@')[0]}\n\n${NORA_FOOTER}`
                 }, { quoted: msg });
 
-                log('GETPP-SUCCESS', `Sent PP for ${targetJid}`);
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('GETPP-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply('❌ *ᴄᴏᴜʟᴅ ɴᴏᴛ ꜰᴇᴛᴄʜ ᴘᴘ:* User has no profile picture or privacy is restricted.');
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -301,8 +273,8 @@ module.exports = [
         category: 'tools',
         async execute(sock, msg, args, { reply, prefix }) {
             const from = msg.key.remoteJid;
-            const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-            const quoted = unwrapAll(rawQuoted);
+            const root = unwrapAll(msg.message);
+            const quoted = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
             const query = args.join(' ').trim();
 
             const isRepliedImage = Boolean(quoted?.imageMessage);
@@ -322,21 +294,15 @@ module.exports = [
             try {
                 if (isRepliedImage || isImageUrl) {
                     let scanUrl = query;
-
                     if (isRepliedImage) {
-                        log('QR-SCAN', 'Downloading replied QR image...');
                         tempPath = await downloadToTemp(quoted.imageMessage, 'image', 'jpg');
                         const uploaded = await uploadMediaUrl(tempPath, `qr_${Date.now()}.jpg`);
                         scanUrl = uploaded.url;
                     }
 
-                    log('QR-SCAN', `Scanning QR from: ${scanUrl}`);
-                    const apiUrl = `${API_BASE}/api/qr?action=generate&url=${encodeURIComponent(scanUrl)}`;
-                    const data = await fetchWithRetry(apiUrl, 'QR-SCAN', 3);
+                    const data = await fetchWithRetry(`${API_BASE}/api/qr?action=generate&url=${encodeURIComponent(scanUrl)}`, 3);
+                    if (!data.result?.text) throw new Error('empty');
 
-                    if (!data.result?.text) throw new Error('No QR code detected in image.');
-
-                    log('QR-SCAN-SUCCESS', `Decoded: ${data.result.text}`);
                     await sock.sendMessage(from, {
                         text: `╭━━〔 ǫʀ ꜱᴄᴀɴɴᴇʀ 〕━━╮\n┃\n┃  ${data.result.text}\n┃\n╰━━━━━━━━━━━━━━━━━╯\n\n${NORA_FOOTER}`
                     }, { quoted: msg });
@@ -345,9 +311,7 @@ module.exports = [
                     return;
                 }
 
-                log('QR-GEN', `Generating QR for: ${query}`);
-                const apiUrl = `${API_BASE}/api/qr?action=generate&text=${encodeURIComponent(query)}`;
-                const data = await fetchWithRetry(apiUrl, 'QR-GEN', 3);
+                const data = await fetchWithRetry(`${API_BASE}/api/qr?action=generate&text=${encodeURIComponent(query)}`, 3);
 
                 let imgPayload;
                 if (data.result?.base64) {
@@ -356,7 +320,7 @@ module.exports = [
                 } else if (data.result?.image_url) {
                     imgPayload = { url: data.result.image_url };
                 } else {
-                    throw new Error('QR image data missing');
+                    throw new Error('empty');
                 }
 
                 await sock.sendMessage(from, {
@@ -364,12 +328,9 @@ module.exports = [
                     caption: `*◈ ǫʀ ɢᴇɴᴇʀᴀᴛᴇᴅ*\n*ᴅᴀᴛᴀ:* ${query}\n\n${NORA_FOOTER}`
                 }, { quoted: msg });
 
-                log('QR-GEN-SUCCESS', 'QR sent successfully!');
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('QR-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ǫʀ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             } finally {
                 await cleanup(tempPath);
             }
@@ -386,8 +347,9 @@ module.exports = [
             let url = args[0]?.trim();
 
             if (!url) {
-                const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-                const qText = rawQuoted?.conversation || rawQuoted?.extendedTextMessage?.text || '';
+                const root = unwrapAll(msg.message);
+                const q = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
+                const qText = q?.conversation || q?.extendedTextMessage?.text || '';
                 const match = qText.match(/https?:\/\/[^\s]+/);
                 if (match) url = match[0];
             }
@@ -398,23 +360,18 @@ module.exports = [
 
             if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
 
-            log('TINYURL', `Shortening: ${url}`);
             await sock.sendMessage(from, { react: { text: '🔗', key: msg.key } });
 
             try {
-                const apiUrl = `${API_BASE}/api/tinyurl?url=${encodeURIComponent(url)}`;
-                const data = await fetchWithRetry(apiUrl, 'TINYURL', 3);
+                const data = await fetchWithRetry(`${API_BASE}/api/tinyurl?url=${encodeURIComponent(url)}`, 3);
 
-                log('TINYURL-SUCCESS', `Short URL: ${data.result.short_url}`);
                 await sock.sendMessage(from, {
                     text: `*🔗 ᴛɪɴʏᴜʀʟ ꜱʜᴏʀᴛᴇɴᴇʀ*\n\n*ꜱʜᴏʀᴛ ᴜʀʟ:* ${data.result.short_url}\n*ᴏʀɪɡɪɴᴀʟ:* ${data.result.original_url}\n\n${NORA_FOOTER}`
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('TINYURL-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴛɪɴʏᴜʀʟ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -448,8 +405,8 @@ module.exports = [
 
             let textToTranslate = args.slice(1).join(' ').trim();
             if (!textToTranslate) {
-                const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-                const q = unwrapAll(rawQuoted);
+                const root = unwrapAll(msg.message);
+                const q = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
                 textToTranslate = q?.conversation || q?.extendedTextMessage?.text || q?.imageMessage?.caption || q?.videoMessage?.caption || '';
             }
 
@@ -457,15 +414,14 @@ module.exports = [
                 return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴛᴇxᴛ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇꜱꜱᴀɢᴇ!*\n_ᴇx: ${prefix}tr ${targetCode} hey tell about india_`);
             }
 
-            log('TRANSLATE', `Translating to [${targetCode}]...`);
             await sock.sendMessage(from, { react: { text: '🌐', key: msg.key } });
 
             try {
-                const apiUrl = `${API_BASE}/api/translate?text=${encodeURIComponent(textToTranslate)}&to=${encodeURIComponent(targetCode)}`;
-                const data = await fetchWithRetry(apiUrl, 'TRANSLATE', 3);
-
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/translate?text=${encodeURIComponent(textToTranslate)}&to=${encodeURIComponent(targetCode)}`,
+                    3
+                );
                 const res = data.result;
-                log('TRANSLATE-SUCCESS', `${res.from} -> ${res.to}`);
 
                 await sock.sendMessage(from, {
                     text:
@@ -474,10 +430,8 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('TRANSLATE-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴛʀᴀɴꜱʟᴀᴛᴇ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -489,8 +443,8 @@ module.exports = [
         category: 'tools',
         async execute(sock, msg, args, { reply, prefix }) {
             const from = msg.key.remoteJid;
-            const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-            const target = unwrapAll(rawQuoted) || unwrapAll(msg.message);
+            const root = unwrapAll(msg.message);
+            const target = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage) || root;
 
             let mediaMsg = null, mediaType = null, ext = 'bin', fileName = null;
 
@@ -512,7 +466,6 @@ module.exports = [
                 return reply(`⚠️ *ʀᴇᴘʟʏ ᴛᴏ ᴀɴ ɪᴍᴀɢᴇ, ᴠɪᴅᴇᴏ, ᴀᴜᴅɪᴏ, ꜱᴛɪᴄᴋᴇʀ, ᴏʀ ᴅᴏᴄᴜᴍᴇɴᴛ ᴡɪᴛʜ ${prefix}url*`);
             }
 
-            log('URL-START', `Preparing ${mediaType} for upload...`);
             await sock.sendMessage(from, { react: { text: '☁️', key: msg.key } });
 
             let tempPath = null;
@@ -520,7 +473,6 @@ module.exports = [
                 tempPath = await downloadToTemp(mediaMsg, mediaType, ext);
                 const finalName = fileName || `nora_${Date.now()}.${ext}`;
                 const sizeMB = ((await fs.stat(tempPath)).size / (1024 * 1024)).toFixed(2);
-
                 const uploaded = await uploadMediaUrl(tempPath, finalName);
 
                 await sock.sendMessage(from, {
@@ -531,17 +483,15 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('URL-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴜᴘʟᴏᴀᴅ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             } finally {
                 await cleanup(tempPath);
             }
         }
     },
 
-    // 📸 7. SS
+    // 📸 6. SS
     {
         command: 'ss',
         aliases: ['fullss', 'screenshot', 'ssweb'],
@@ -551,8 +501,9 @@ module.exports = [
             let url = args[0]?.trim();
 
             if (!url) {
-                const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-                const qText = rawQuoted?.conversation || rawQuoted?.extendedTextMessage?.text || '';
+                const root = unwrapAll(msg.message);
+                const q = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
+                const qText = q?.conversation || q?.extendedTextMessage?.text || '';
                 const match = qText.match(/https?:\/\/[^\s]+/);
                 if (match) url = match[0];
             }
@@ -563,39 +514,34 @@ module.exports = [
 
             if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
 
-            log('SS-START', `Capturing screenshot for: ${url}`);
             await sock.sendMessage(from, { react: { text: '📸', key: msg.key } });
 
             try {
-                const apiUrl = `${API_BASE}/api/fullss?url=${encodeURIComponent(url)}`;
-                const data = await fetchWithRetry(apiUrl, 'SS', 3, 45000);
+                const data = await fetchWithRetry(`${API_BASE}/api/fullss?url=${encodeURIComponent(url)}`, 3, 45000);
 
-                log('SS-SUCCESS', `Screenshot URL: ${data.result.image_url}`);
                 await sock.sendMessage(from, {
                     image: { url: data.result.image_url },
                     caption: `*📸 ᴡᴇʙ ꜱᴄʀᴇᴇɴꜱʜᴏᴛ*\n*ᴜʀʟ:* ${data.result.target_url || url}\n\n${NORA_FOOTER}`
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('SS-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜱᴄʀᴇᴇɴꜱʜᴏᴛ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
 
-    // 📜 8. LATIN
+    // 📜 7. LATIN
     {
         command: 'latin',
         aliases: ['latinquote', 'latinsaying'],
         category: 'tools',
-        async execute(sock, msg, args, { reply }) {
+        async execute(sock, msg) {
             const from = msg.key.remoteJid;
             await sock.sendMessage(from, { react: { text: '📜', key: msg.key } });
 
             try {
-                const data = await fetchWithRetry(`${API_BASE}/api/latin`, 'LATIN', 3);
+                const data = await fetchWithRetry(`${API_BASE}/api/latin`, 3);
                 const r = data.result;
                 await sock.sendMessage(from, {
                     text:
@@ -605,14 +551,13 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ʟᴀᴛɪɴ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
 
-    // 📦 9. APK DOWNLOADER
+    // 📦 8. APK DOWNLOADER
     {
         command: 'apk',
         aliases: ['apkdl', 'app'],
@@ -628,13 +573,9 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '📦', key: msg.key } });
 
             try {
-                const apiUrl = `${API_BASE}/api/apk?q=${encodeURIComponent(query)}`;
-                const data = await fetchWithRetry(apiUrl, 'APK', 3, 45000);
+                const data = await fetchWithRetry(`${API_BASE}/api/apk?q=${encodeURIComponent(query)}`, 3, 45000);
                 const r = data.result;
-
-                if (!r?.download_link) {
-                    throw new Error('APK download link not found.');
-                }
+                if (!r?.download_link) throw new Error('empty');
 
                 const safeName = String(r.name || query).replace(/[\\/:*?"<>|]/g, '').trim();
 
@@ -649,14 +590,13 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴀᴘᴋ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
 
-    // 🎶 10. LYRICS
+    // 🎶 9. LYRICS
     {
         command: 'lyrics',
         aliases: ['ly', 'lyric', 'songlyrics'],
@@ -677,13 +617,9 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '🎵', key: msg.key } });
 
             try {
-                const apiUrl = `${API_BASE}/api/lyrics?q=${encodeURIComponent(query)}`;
-                const data = await fetchWithRetry(apiUrl, 'LYRICS', 3);
+                const data = await fetchWithRetry(`${API_BASE}/api/lyrics?q=${encodeURIComponent(query)}`, 3);
                 const res = data.result;
-
-                if (!res?.lyrics) {
-                    throw new Error('Lyrics not found for this song.');
-                }
+                if (!res?.lyrics) throw new Error('empty');
 
                 const title = res.title || query;
                 const artist = res.artist || 'Unknown Artist';
@@ -703,14 +639,13 @@ module.exports = [
 
                 await sock.sendMessage(from, { text: body }, { quoted: msg });
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ʟʏʀɪᴄꜱ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
 
-    // 🎧 11. SONG FINDER (SHAZAM)
+    // 🎧 10. SONG FINDER (SHAZAM)
     {
         command: 'find',
         aliases: ['shazam', 'whatsong', 'songfind', 'identify'],
@@ -718,34 +653,21 @@ module.exports = [
         async execute(sock, msg, args, { reply, prefix, footerText }) {
             const from = msg.key.remoteJid;
             const p = prefix || '.';
-            const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-            const quoted = unwrapAll(rawQuoted);
+            const root = unwrapAll(msg.message);
+            const quoted = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
 
-            let mediaMsg = null;
-            let mediaType = null;
-            let ext = 'mp3';
-            let isVideo = false;
+            let mediaMsg = null, mediaType = null, ext = 'mp3', isVideo = false;
 
             if (quoted?.videoMessage) {
-                mediaMsg = quoted.videoMessage;
-                mediaType = 'video';
-                ext = 'mp4';
-                isVideo = true;
+                mediaMsg = quoted.videoMessage; mediaType = 'video'; ext = 'mp4'; isVideo = true;
             } else if (quoted?.audioMessage) {
-                mediaMsg = quoted.audioMessage;
-                mediaType = 'audio';
-                ext = quoted.audioMessage.ptt ? 'ogg' : 'mp3';
+                mediaMsg = quoted.audioMessage; mediaType = 'audio'; ext = quoted.audioMessage.ptt ? 'ogg' : 'mp3';
             } else if (quoted?.documentMessage) {
                 const mime = String(quoted.documentMessage.mimetype || '');
                 if (mime.startsWith('video/')) {
-                    mediaMsg = quoted.documentMessage;
-                    mediaType = 'document';
-                    ext = 'mp4';
-                    isVideo = true;
+                    mediaMsg = quoted.documentMessage; mediaType = 'document'; ext = 'mp4'; isVideo = true;
                 } else if (mime.startsWith('audio/')) {
-                    mediaMsg = quoted.documentMessage;
-                    mediaType = 'document';
-                    ext = 'mp3';
+                    mediaMsg = quoted.documentMessage; mediaType = 'document'; ext = 'mp3';
                 }
             }
 
@@ -756,7 +678,6 @@ module.exports = [
                 );
             }
 
-            log('FIND-START', `Processing ${mediaType} for Shazam...`);
             await sock.sendMessage(from, { react: { text: '🎧', key: msg.key } });
 
             let tempRaw = null;
@@ -769,19 +690,14 @@ module.exports = [
                 try {
                     tempMp3 = await convertToMp3Temp(tempRaw);
                     uploadPath = tempMp3;
-                } catch (convErr) {
-                    if (isVideo) throw new Error('FFmpeg MP3 conversion failed: ' + convErr.message);
-                    log('FIND-CONV-WARN', `Using direct audio (${convErr.message})`);
+                } catch {
+                    if (isVideo) throw new Error('conv_failed');
                 }
 
                 const uploaded = await uploadShazamMp3(uploadPath, `track_${Date.now()}.mp3`);
-                const apiUrl = `${API_BASE}/api/shazam?url=${encodeURIComponent(uploaded.url)}`;
-                const data = await fetchWithRetry(apiUrl, 'SHAZAM', 3, 45000);
+                const data = await fetchWithRetry(`${API_BASE}/api/shazam?url=${encodeURIComponent(uploaded.url)}`, 3, 45000);
                 const r = data.result;
-
-                if (!r?.title) {
-                    throw new Error('Song could not be recognized.');
-                }
+                if (!r?.title) throw new Error('empty');
 
                 const genres = Array.isArray(r.genres) && r.genres.length ? r.genres.join(', ') : null;
                 const infoLines = [
@@ -804,12 +720,158 @@ module.exports = [
 
                 await sock.sendMessage(from, { text: caption }, { quoted: msg });
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                log('FIND-ERR', err.message);
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜱᴏɴɢ ꜰɪɴᴅ ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             } finally {
                 await cleanup(tempRaw, tempMp3);
+            }
+        }
+    },
+
+    // 🔔 11. RINGTONE SEARCH (with Number Reply Handler)
+    {
+        command: 'ringtone',
+        aliases: ['rt', 'ring'],
+        category: 'tools',
+        async before(sock, msg) {
+            if (!pendingRingtoneMenus.size) return false;
+            const root = unwrapAll(msg.message);
+            const ext = root?.extendedTextMessage;
+            const stanzaId = ext?.contextInfo?.stanzaId;
+            if (!stanzaId || !pendingRingtoneMenus.has(stanzaId)) return false;
+
+            const menu = pendingRingtoneMenus.get(stanzaId);
+            if (menu.from !== msg.key.remoteJid) return false;
+
+            const body = (ext?.text || '').trim();
+            if (!/^\d+$/.test(body)) return false;
+
+            const idx = parseInt(body, 10) - 1;
+            if (idx < 0 || idx >= menu.items.length) return false;
+
+            const picked = menu.items[idx];
+            await sock.sendMessage(menu.from, { react: { text: '🔔', key: msg.key } });
+
+            try {
+                const safeTitle = String(picked.title || 'Ringtone').replace(/[\\/:*?"<>|]/g, '').trim();
+                await sock.sendMessage(menu.from, {
+                    audio: { url: picked.audio },
+                    mimetype: 'audio/mpeg',
+                    ptt: false,
+                    fileName: `${safeTitle}.mp3`
+                }, { quoted: msg });
+
+                await sock.sendMessage(menu.from, { react: { text: '✅', key: msg.key } });
+            } catch {
+                await sendCalmError(sock, menu.from, msg);
+            }
+            return true;
+        },
+        async execute(sock, msg, args, { reply, prefix, footerText }) {
+            const from = msg.key.remoteJid;
+            const query = args.join(' ').trim();
+
+            if (!query) {
+                return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴀ ʀɪɴɢᴛᴏɴᴇ ɴᴀᴍᴇ!*\n_ᴇx: ${prefix || '.'}ringtone iPhone_`);
+            }
+
+            await sock.sendMessage(from, { react: { text: '🔔', key: msg.key } });
+
+            try {
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/ringtone?text=${encodeURIComponent(query)}&limit=15`,
+                    3
+                );
+                const items = Array.isArray(data.result) ? data.result.filter(r => r?.audio) : [];
+                if (!items.length) throw new Error('empty');
+
+                const lines = items.map((r, i) => `*${i + 1}.* ${r.title || 'Ringtone'}`).join('\n');
+                const menuText =
+                    `╭━━〔 *🔔 ɴᴏʀᴀ ʀɪɴɢᴛᴏɴᴇꜱ* 〕━━╮\n` +
+                    `┃ *ǫᴜᴇʀʏ:* ${query}\n` +
+                    `╰━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                    `${lines}\n\n` +
+                    `👉 _Reply with a number (1-${items.length}) to download!_\n` +
+                    `${(footerText || NORA_FOOTER).trim()}`;
+
+                const sent = await sock.sendMessage(from, { text: menuText }, { quoted: msg });
+                if (sent?.key?.id) {
+                    savePending(pendingRingtoneMenus, sent.key.id, { from, items });
+                }
+
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch {
+                await sendCalmError(sock, from, msg);
+            }
+        }
+    },
+
+    // ✨ 12. FANCY TEXT / FONT (Reply with number -> sends ONLY that font)
+    {
+        command: 'font',
+        aliases: ['fancy', 'fancytext', 'style', 'fonts'],
+        category: 'tools',
+        async before(sock, msg) {
+            if (!pendingFontMenus.size) return false;
+            const root = unwrapAll(msg.message);
+            const ext = root?.extendedTextMessage;
+            const stanzaId = ext?.contextInfo?.stanzaId;
+            if (!stanzaId || !pendingFontMenus.has(stanzaId)) return false;
+
+            const menu = pendingFontMenus.get(stanzaId);
+            if (menu.from !== msg.key.remoteJid) return false;
+
+            const body = (ext?.text || '').trim();
+            if (!/^\d+$/.test(body)) return false;
+
+            const idx = parseInt(body, 10) - 1;
+            if (idx < 0 || idx >= menu.styles.length) return false;
+
+            const picked = menu.styles[idx];
+            await sock.sendMessage(menu.from, { text: picked.styled_text }, { quoted: msg });
+            return true;
+        },
+        async execute(sock, msg, args, { reply, prefix, footerText }) {
+            const from = msg.key.remoteJid;
+            let text = args.join(' ').trim();
+
+            if (!text) {
+                const root = unwrapAll(msg.message);
+                const q = unwrapAll(root?.extendedTextMessage?.contextInfo?.quotedMessage);
+                text = (q?.conversation || q?.extendedTextMessage?.text || '').trim();
+            }
+
+            if (!text) {
+                return reply(`⚠️ *ᴘʀᴏᴠɪᴅᴇ ᴛᴇxᴛ ᴛᴏ ꜱᴛʏʟᴇ!*\n_ᴇx: ${prefix || '.'}font madhav_`);
+            }
+
+            await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
+
+            try {
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/fancytext?text=${encodeURIComponent(text)}`,
+                    3
+                );
+                const styles = Array.isArray(data.styles) ? data.styles.filter(s => s?.styled_text) : [];
+                if (!styles.length) throw new Error('empty');
+
+                const lines = styles.map((s, i) => `*${i + 1}.* ${s.styled_text}`).join('\n');
+                const menuText =
+                    `╭━━〔 *✨ ɴᴏʀᴀ ꜰᴀɴᴄʏ ꜰᴏɴᴛꜱ* 〕━━╮\n` +
+                    `┃ *ᴛᴇxᴛ:* ${text}\n` +
+                    `╰━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                    `${lines}\n\n` +
+                    `👉 _Reply with a number (1-${styles.length}) to get that font only!_\n` +
+                    `${(footerText || NORA_FOOTER).trim()}`;
+
+                const sent = await sock.sendMessage(from, { text: menuText }, { quoted: msg });
+                if (sent?.key?.id) {
+                    savePending(pendingFontMenus, sent.key.id, { from, styles });
+                }
+
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     }
