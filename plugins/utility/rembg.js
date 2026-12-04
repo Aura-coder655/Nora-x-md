@@ -57,21 +57,6 @@ function resolveOcrLang(input) {
     return null;
 }
 
-// Fast Unicode Script Range Detection (Zero extra models)
-function detectUnicodeScriptLang(text = '') {
-    if (/[\u0D00-\u0D7F]/.test(text)) return /[A-Za-z]/.test(text) ? 'eng+mal' : 'mal';
-    if (/[\u0900-\u097F]/.test(text)) return /[A-Za-z]/.test(text) ? 'eng+hin' : 'hin';
-    if (/[\u0600-\u06FF]/.test(text)) return 'ara';
-    if (/[\u0B80-\u0BFF]/.test(text)) return 'tam';
-    if (/[\u0C00-\u0C7F]/.test(text)) return 'tel';
-    if (/[\u0C80-\u0CFF]/.test(text)) return 'kan';
-    if (/[\u0980-\u09FF]/.test(text)) return 'ben';
-    if (/[\u3040-\u30FF\u4E00-\u9FAF]/.test(text)) return 'jpn';
-    if (/[\uAC00-\uD7AF]/.test(text)) return 'kor';
-    if (/[\u0400-\u04FF]/.test(text)) return 'rus';
-    return 'eng';
-}
-
 function unwrapMsg(m) {
     if (!m) return null;
     if (m.deviceSentMessage) return unwrapMsg(m.deviceSentMessage.message);
@@ -103,11 +88,26 @@ async function fetchWithRetry(url, timeout = 45000, retries = MAX_RETRIES) {
     }
 }
 
-// Uploader Order: Uguu -> ImgBB -> Catbox -> Tmpfiles
+// Strict Uploader Order: Catbox -> Uguu -> ImgBB
 async function uploadBufferMultiHost(buffer, fileName = `nora_${Date.now()}.jpg`) {
     const blob = new Blob([buffer], { type: 'image/jpeg' });
 
-    // 1. Uguu
+    // 1. Catbox
+    try {
+        const form = new FormData();
+        form.append('reqtype', 'fileupload');
+        form.append('fileToUpload', blob, fileName);
+        const res = await fetch('https://catbox.moe/user/api.php', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const text = (await res.text()).trim();
+        if (res.ok && text.startsWith('http')) return text;
+    } catch {}
+
+    // 2. Uguu
     try {
         const form = new FormData();
         form.append('files[]', blob, fileName);
@@ -121,7 +121,7 @@ async function uploadBufferMultiHost(buffer, fileName = `nora_${Date.now()}.jpg`
         if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
     } catch {}
 
-    // 2. ImgBB (requires IMGBB_API_KEY)
+    // 3. ImgBB (requires IMGBB_API_KEY)
     if (IMGBB_KEY) {
         try {
             const form = new FormData();
@@ -137,37 +137,6 @@ async function uploadBufferMultiHost(buffer, fileName = `nora_${Date.now()}.jpg`
             if (data?.success && imgUrl) return imgUrl;
         } catch {}
     }
-
-    // 3. Catbox
-    try {
-        const form = new FormData();
-        form.append('reqtype', 'fileupload');
-        form.append('fileToUpload', blob, fileName);
-        const res = await fetch('https://catbox.moe/user/api.php', {
-            method: 'POST',
-            body: form,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(20000)
-        });
-        const text = (await res.text()).trim();
-        if (res.ok && text.startsWith('http')) return text;
-    } catch {}
-
-    // 4. Tmpfiles (Direct Link)
-    try {
-        const form = new FormData();
-        form.append('file', blob, fileName);
-        const res = await fetch('https://tmpfiles.org/api/v1/upload', {
-            method: 'POST',
-            body: form,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(20000)
-        });
-        const data = await res.json();
-        if (data?.data?.url) {
-            return data.data.url.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-        }
-    } catch {}
 
     throw new Error('upload_failed');
 }
@@ -249,7 +218,7 @@ module.exports = [
         }
     },
 
-    // 2. OCR (Fast Unicode Script Detection + All 17 Languages)
+    // 2. OCR (Parallel Confidence Pick + Manual 17 Languages)
     {
         command: 'ocr',
         aliases: ['img2text', 'readimg'],
@@ -267,7 +236,7 @@ module.exports = [
                     `╭━━〔 *🔤 ᴏᴄʀ ʟᴀɴɢᴜᴀɢᴇꜱ (17)* 〕━━╮\n` +
                     `${lines}\n` +
                     `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                    `_Auto: Reply to photo with \`${p}ocr\`_\n` +
+                    `_Auto (Best Confidence): Reply to photo with \`${p}ocr\`_\n` +
                     `_Manual: Reply to photo with \`${p}ocr mal\` or \`${p}ocr eng+mal\`_`
                 );
             }
@@ -285,63 +254,60 @@ module.exports = [
                     );
                 }
 
-                let langCode = null;
+                let manualLang = null;
                 for (const token of args) {
                     if (/^https?:/i.test(token)) continue;
                     const resolved = resolveOcrLang(token);
                     if (resolved) {
-                        langCode = resolved;
+                        manualLang = resolved;
                         break;
                     }
                 }
 
-                const isAuto = !langCode;
-                let finalLang = langCode || 'eng';
-                let data = await fetchWithRetry(
-                    `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(finalLang)}`,
-                    60000
-                );
+                let bestData = null;
+                let finalLang = manualLang || 'eng';
 
-                if (isAuto) {
-                    const firstText = String(data?.result?.text || '');
-                    const firstConf = Number(data?.result?.confidence ?? 0);
-                    const detectedLang = detectUnicodeScriptLang(firstText);
-
-                    if (detectedLang !== 'eng') {
-                        try {
-                            const reRead = await fetchWithRetry(
-                                `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(detectedLang)}`,
+                if (manualLang) {
+                    bestData = await fetchWithRetry(
+                        `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(manualLang)}`,
+                        60000
+                    );
+                } else {
+                    // Parallel search: pick the highest confidence result
+                    const parallelLangs = ['eng', 'eng+mal', 'eng+hin'];
+                    const settled = await Promise.allSettled(
+                        parallelLangs.map(async (lang) => {
+                            const res = await fetchWithRetry(
+                                `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(lang)}`,
                                 60000,
                                 2
                             );
-                            if (reRead?.result?.text) {
-                                data = reRead;
-                                finalLang = detectedLang;
-                            }
-                        } catch {}
-                    } else if (!firstText.trim() || firstConf < 55) {
-                        try {
-                            const malRead = await fetchWithRetry(
-                                `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=eng%2Bmal`,
-                                60000,
-                                2
-                            );
-                            const malConf = Number(malRead?.result?.confidence ?? 0);
-                            if (malRead?.result?.text && malConf > firstConf) {
-                                data = malRead;
-                                finalLang = 'eng+mal';
-                            }
-                        } catch {}
+                            return { lang, data: res };
+                        })
+                    );
+
+                    let bestConf = -1;
+                    for (const item of settled) {
+                        if (item.status !== 'fulfilled') continue;
+                        const { lang, data } = item.value;
+                        const text = String(data?.result?.text || '').trim();
+                        if (!text) continue;
+                        const conf = Number(data?.result?.confidence ?? 0);
+                        if (conf > bestConf) {
+                            bestConf = conf;
+                            bestData = data;
+                            finalLang = lang;
+                        }
                     }
                 }
 
-                if (!data?.result?.text?.trim()) throw new Error('empty');
+                if (!bestData?.result?.text?.trim()) throw new Error('empty');
 
-                const langLabel = OCR_LANGS[finalLang] || data.result.language || finalLang;
+                const langLabel = OCR_LANGS[finalLang] || bestData.result.language || finalLang;
                 const out =
                     `*◈ ɴᴏʀᴀ ᴏᴄʀ*\n` +
-                    `*ʟᴀɴɢ:* ${langLabel}${isAuto ? ' (Auto)' : ''} • *ᴄᴏɴꜰɪᴅᴇɴᴄᴇ:* ${data.result.confidence ?? 'N/A'}%\n\n` +
-                    `${data.result.text.trim()}` +
+                    `*ʟᴀɴɢ:* ${langLabel}${!manualLang ? ' (Auto)' : ''} • *ᴄᴏɴꜰɪᴅᴇɴᴄᴇ:* ${bestData.result.confidence ?? 'N/A'}%\n\n` +
+                    `${bestData.result.text.trim()}` +
                     (footerText || NORA_FOOTER);
 
                 await sock.sendMessage(from, { text: out }, { quoted: msg });
