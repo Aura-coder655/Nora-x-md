@@ -2,6 +2,7 @@ const axios = require('axios');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
+const IMGBB_KEY = (process.env.IMGBB_API_KEY || '').trim();
 const NORA_FOOTER = '\n\n_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
 const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
 const MAX_RETRIES = 3;
@@ -56,6 +57,21 @@ function resolveOcrLang(input) {
     return null;
 }
 
+// Fast Unicode Script Range Detection (Zero extra models)
+function detectUnicodeScriptLang(text = '') {
+    if (/[\u0D00-\u0D7F]/.test(text)) return /[A-Za-z]/.test(text) ? 'eng+mal' : 'mal';
+    if (/[\u0900-\u097F]/.test(text)) return /[A-Za-z]/.test(text) ? 'eng+hin' : 'hin';
+    if (/[\u0600-\u06FF]/.test(text)) return 'ara';
+    if (/[\u0B80-\u0BFF]/.test(text)) return 'tam';
+    if (/[\u0C00-\u0C7F]/.test(text)) return 'tel';
+    if (/[\u0C80-\u0CFF]/.test(text)) return 'kan';
+    if (/[\u0980-\u09FF]/.test(text)) return 'ben';
+    if (/[\u3040-\u30FF\u4E00-\u9FAF]/.test(text)) return 'jpn';
+    if (/[\uAC00-\uD7AF]/.test(text)) return 'kor';
+    if (/[\u0400-\u04FF]/.test(text)) return 'rus';
+    return 'eng';
+}
+
 function unwrapMsg(m) {
     if (!m) return null;
     if (m.deviceSentMessage) return unwrapMsg(m.deviceSentMessage.message);
@@ -87,37 +103,43 @@ async function fetchWithRetry(url, timeout = 45000, retries = MAX_RETRIES) {
     }
 }
 
-async function getImageUrlOrUpload(msg, rawArgsText = '') {
-    const urlMatch = rawArgsText.match(/https?:\/\/[^\s]+/i);
-    if (urlMatch) return urlMatch[0];
+// Uploader Order: Uguu -> ImgBB -> Catbox -> Tmpfiles
+async function uploadBufferMultiHost(buffer, fileName = `nora_${Date.now()}.jpg`) {
+    const blob = new Blob([buffer], { type: 'image/jpeg' });
 
-    const selfMsg = unwrapMsg(msg.message);
-    const quoted = unwrapMsg(selfMsg?.extendedTextMessage?.contextInfo?.quotedMessage);
+    // 1. Uguu
+    try {
+        const form = new FormData();
+        form.append('files[]', blob, fileName);
+        const res = await fetch('https://uguu.se/upload', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
+    } catch {}
 
-    const imageMsg = quoted?.imageMessage || selfMsg?.imageMessage;
-    if (imageMsg) {
-        const stream = await downloadContentFromMessage(imageMsg, 'image');
-        const chunks = [];
-        for await (const chunk of stream) chunks.push(chunk);
-        const buffer = Buffer.concat(chunks);
-        const blob = new Blob([buffer], { type: 'image/jpeg' });
-        const fileName = `nora_${Date.now()}.jpg`;
-
-        // 1. Primary: Uguu.se
+    // 2. ImgBB (requires IMGBB_API_KEY)
+    if (IMGBB_KEY) {
         try {
             const form = new FormData();
-            form.append('files[]', blob, fileName);
-            const res = await fetch('https://uguu.se/upload', {
+            form.append('image', buffer.toString('base64'));
+            const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_KEY)}`, {
                 method: 'POST',
                 body: form,
                 headers: { 'User-Agent': 'Mozilla/5.0' },
                 signal: AbortSignal.timeout(25000)
             });
             const data = await res.json();
-            if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
+            const imgUrl = data?.data?.url || data?.data?.display_url;
+            if (data?.success && imgUrl) return imgUrl;
         } catch {}
+    }
 
-        // 2. Fallback: Catbox.moe
+    // 3. Catbox
+    try {
         const form = new FormData();
         form.append('reqtype', 'fileupload');
         form.append('fileToUpload', blob, fileName);
@@ -125,12 +147,61 @@ async function getImageUrlOrUpload(msg, rawArgsText = '') {
             method: 'POST',
             body: form,
             headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(30000)
+            signal: AbortSignal.timeout(20000)
         });
         const text = (await res.text()).trim();
         if (res.ok && text.startsWith('http')) return text;
+    } catch {}
 
-        throw new Error('upload_failed');
+    // 4. Tmpfiles (Direct Link)
+    try {
+        const form = new FormData();
+        form.append('file', blob, fileName);
+        const res = await fetch('https://tmpfiles.org/api/v1/upload', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.data?.url) {
+            return data.data.url.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+        }
+    } catch {}
+
+    throw new Error('upload_failed');
+}
+
+async function getImageUrlOrUpload(msg, rawArgsText = '') {
+    const urlMatch = rawArgsText.match(/https?:\/\/[^\s]+/i);
+    if (urlMatch) return urlMatch[0];
+
+    const selfMsg = unwrapMsg(msg.message);
+    const quoted = unwrapMsg(selfMsg?.extendedTextMessage?.contextInfo?.quotedMessage);
+
+    let mediaNode = null;
+    let mediaType = 'image';
+
+    if (quoted?.imageMessage) {
+        mediaNode = quoted.imageMessage;
+        mediaType = 'image';
+    } else if (selfMsg?.imageMessage) {
+        mediaNode = selfMsg.imageMessage;
+        mediaType = 'image';
+    } else if (quoted?.documentMessage && String(quoted.documentMessage.mimetype || '').startsWith('image/')) {
+        mediaNode = quoted.documentMessage;
+        mediaType = 'document';
+    } else if (selfMsg?.documentMessage && String(selfMsg.documentMessage.mimetype || '').startsWith('image/')) {
+        mediaNode = selfMsg.documentMessage;
+        mediaType = 'document';
+    }
+
+    if (mediaNode) {
+        const stream = await downloadContentFromMessage(mediaNode, mediaType);
+        const chunks = [];
+        for await (const chunk of stream) chunks.push(chunk);
+        const buffer = Buffer.concat(chunks);
+        return await uploadBufferMultiHost(buffer, `nora_${Date.now()}.jpg`);
     }
 
     const qText = quoted?.conversation || quoted?.extendedTextMessage?.text || '';
@@ -138,31 +209,6 @@ async function getImageUrlOrUpload(msg, rawArgsText = '') {
     if (qUrl) return qUrl[0];
 
     return null;
-}
-
-// Auto-detect text language in image using GPT-4 Vision
-async function detectImageOcrLang(imgUrl) {
-    try {
-        const codes = Object.keys(OCR_LANGS).join(', ');
-        const prompt =
-            `Identify the primary language of the text in this image. ` +
-            `Reply with ONLY ONE exact code from this list: ${codes}. ` +
-            `If both English and Malayalam are present reply eng+mal. ` +
-            `If both English and Hindi are present reply eng+hin. ` +
-            `No explanation, only the code.`;
-
-        const { data } = await axios.get(
-            `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(prompt)}&model=5.6&image=${encodeURIComponent(imgUrl)}`,
-            { timeout: 25000 }
-        );
-
-        const raw = String(data?.result || '').toLowerCase().trim();
-        // Match combined codes first (eng+mal, eng+hin), then single codes
-        for (const code of Object.keys(OCR_LANGS).sort((a, b) => b.length - a.length)) {
-            if (raw.includes(code)) return code;
-        }
-    } catch {}
-    return 'eng';
 }
 
 module.exports = [
@@ -203,7 +249,7 @@ module.exports = [
         }
     },
 
-    // 2. OCR (Auto Language Detect + All 17 Languages)
+    // 2. OCR (Fast Unicode Script Detection + All 17 Languages)
     {
         command: 'ocr',
         aliases: ['img2text', 'readimg'],
@@ -221,7 +267,7 @@ module.exports = [
                     `╭━━〔 *🔤 ᴏᴄʀ ʟᴀɴɢᴜᴀɢᴇꜱ (17)* 〕━━╮\n` +
                     `${lines}\n` +
                     `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                    `_Auto-detect: Reply to photo with \`${p}ocr\`_\n` +
+                    `_Auto: Reply to photo with \`${p}ocr\`_\n` +
                     `_Manual: Reply to photo with \`${p}ocr mal\` or \`${p}ocr eng+mal\`_`
                 );
             }
@@ -234,12 +280,11 @@ module.exports = [
                     await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } });
                     return reply(
                         `⚠️ *Reply to an image or provide an Image URL!*\n` +
-                        `_Auto-detect: ${p}ocr (reply to photo)_\n` +
+                        `_Auto: ${p}ocr (reply to photo)_\n` +
                         `_Languages: ${p}ocr list_`
                     );
                 }
 
-                // Check if user manually passed a language code/name; otherwise auto-detect
                 let langCode = null;
                 for (const token of args) {
                     if (/^https?:/i.test(token)) continue;
@@ -251,17 +296,48 @@ module.exports = [
                 }
 
                 const isAuto = !langCode;
-                if (!langCode) {
-                    langCode = await detectImageOcrLang(imgUrl);
-                }
-
-                const data = await fetchWithRetry(
-                    `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(langCode)}`,
+                let finalLang = langCode || 'eng';
+                let data = await fetchWithRetry(
+                    `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(finalLang)}`,
                     60000
                 );
-                if (!data.result?.text) throw new Error('empty');
 
-                const langLabel = OCR_LANGS[langCode] || data.result.language || langCode;
+                if (isAuto) {
+                    const firstText = String(data?.result?.text || '');
+                    const firstConf = Number(data?.result?.confidence ?? 0);
+                    const detectedLang = detectUnicodeScriptLang(firstText);
+
+                    if (detectedLang !== 'eng') {
+                        try {
+                            const reRead = await fetchWithRetry(
+                                `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(detectedLang)}`,
+                                60000,
+                                2
+                            );
+                            if (reRead?.result?.text) {
+                                data = reRead;
+                                finalLang = detectedLang;
+                            }
+                        } catch {}
+                    } else if (!firstText.trim() || firstConf < 55) {
+                        try {
+                            const malRead = await fetchWithRetry(
+                                `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=eng%2Bmal`,
+                                60000,
+                                2
+                            );
+                            const malConf = Number(malRead?.result?.confidence ?? 0);
+                            if (malRead?.result?.text && malConf > firstConf) {
+                                data = malRead;
+                                finalLang = 'eng+mal';
+                            }
+                        } catch {}
+                    }
+                }
+
+                if (!data?.result?.text?.trim()) throw new Error('empty');
+
+                const langLabel = OCR_LANGS[finalLang] || data.result.language || finalLang;
                 const out =
                     `*◈ ɴᴏʀᴀ ᴏᴄʀ*\n` +
                     `*ʟᴀɴɢ:* ${langLabel}${isAuto ? ' (Auto)' : ''} • *ᴄᴏɴꜰɪᴅᴇɴᴄᴇ:* ${data.result.confidence ?? 'N/A'}%\n\n` +

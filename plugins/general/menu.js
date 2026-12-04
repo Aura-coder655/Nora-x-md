@@ -37,6 +37,8 @@ module.exports = {
     aliases: ['help', 'commands'],
     category: 'general',
     execute: async (sock, msg, args, { prefix, activeSettings, commands, from, config }) => {
+        await sock.sendMessage(from, { react: { text: '🦋', key: msg.key } }).catch(() => {});
+
         const botName = activeSettings.botName ? activeSettings.botName : toSmallCaps('NORA X MD');
         const ownerName = activeSettings.ownerName ? activeSettings.ownerName : toSmallCaps('Madhav');
         const userName = msg.pushName ? msg.pushName : toSmallCaps('User');

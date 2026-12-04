@@ -1,5 +1,9 @@
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
 const DEFAULT_FOOTER = '_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ x ᴍᴅ_';
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+const MAX_RETRIES = 3;
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 const YOUTUBE_HOSTS = new Set([
     'youtube.com',
@@ -9,6 +13,16 @@ const YOUTUBE_HOSTS = new Set([
     'youtu.be',
     'www.youtu.be'
 ]);
+
+const toSmallCaps = (text) => {
+    const map = {
+        'a': 'ᴀ', 'b': 'ʙ', 'c': 'ᴄ', 'd': 'ᴅ', 'e': 'ᴇ', 'f': 'ꜰ', 'g': 'ɢ', 'h': 'ʜ',
+        'i': 'ɪ', 'j': 'ᴊ', 'k': 'ᴋ', 'l': 'ʟ', 'm': 'ᴍ', 'n': 'ɴ', 'o': 'ᴏ', 'p': 'ᴘ',
+        'q': 'ǫ', 'r': 'ʀ', 's': 'ꜱ', 't': 'ᴛ', 'u': 'ᴜ', 'v': 'ᴠ', 'w': 'ᴡ', 'x': 'x',
+        'y': 'ʏ', 'z': 'ᴢ'
+    };
+    return String(text || '').toLowerCase().split('').map(c => map[c] || c).join('');
+};
 
 function cleanName(name) {
     return String(name || 'YouTube_Media')
@@ -59,19 +73,39 @@ function getQuotedText(msg) {
     );
 }
 
-async function fetchJson(url, timeoutMs = 45000) {
-    const res = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-    return await res.json();
+async function sendCalmError(sock, from, msg, statusMsg = null) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        if (statusMsg?.key) {
+            await sock.sendMessage(from, { text: CALM_ERROR, edit: statusMsg.key });
+        } else {
+            await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+        }
+    } catch {}
+}
+
+async function fetchJsonWithRetry(url, timeoutMs = 45000, retries = MAX_RETRIES) {
+    for (let i = 1; i <= retries; i++) {
+        try {
+            const res = await fetch(url, {
+                headers: { 'User-Agent': 'Mozilla/5.0' },
+                signal: AbortSignal.timeout(timeoutMs)
+            });
+            if (!res.ok) throw new Error('http_error');
+            const data = await res.json();
+            if (data && data.status) return data;
+            throw new Error('empty');
+        } catch (err) {
+            if (i === retries) throw err;
+            await sleep(1200);
+        }
+    }
 }
 
 async function searchYts(query) {
-    const data = await fetchJson(`${API_BASE}/api/yts?q=${encodeURIComponent(query)}`);
-    if (!data?.status || !Array.isArray(data.result) || !data.result.length) {
-        throw new Error('No YouTube results found.');
+    const data = await fetchJsonWithRetry(`${API_BASE}/api/yts?q=${encodeURIComponent(query)}`);
+    if (!Array.isArray(data.result) || !data.result.length) {
+        throw new Error('empty');
     }
     return data.result;
 }
@@ -86,7 +120,7 @@ module.exports = [
             const raw = args.join(' ').trim() || getQuotedText(msg);
 
             if (!raw) {
-                return reply(`⚠️ *Provide a YouTube link or search query!*\n_Ex: ${prefix || '.'}yt https://youtu.be/..._`);
+                return reply(`⚠️ *Provide a YouTube link or search query!*\n_Ex: ${prefix || '.'}yt (Yt Link)`);
             }
 
             await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
@@ -99,18 +133,16 @@ module.exports = [
                     const results = await searchYts(raw);
                     targetUrl = results[0]?.url;
                     searchTitle = results[0]?.title;
-                    if (!targetUrl) throw new Error('No matching video found.');
+                    if (!targetUrl) throw new Error('empty');
                 }
 
-                const data = await fetchJson(
+                const data = await fetchJsonWithRetry(
                     `${API_BASE}/api/ytv2?url=${encodeURIComponent(targetUrl)}&quality=720`
                 );
                 const info = data?.result;
                 const videoUrl = info?.download || info?.stream_url;
 
-                if (!data?.status || !videoUrl) {
-                    throw new Error(data?.error || data?.message || 'Could not fetch video link.');
-                }
+                if (!videoUrl) throw new Error('empty');
 
                 await sock.sendMessage(from, { react: { text: '⬇️', key: msg.key } });
 
@@ -129,9 +161,8 @@ module.exports = [
                 );
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -151,32 +182,49 @@ module.exports = [
                 );
             }
 
-            await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
+            await sock.sendMessage(from, { react: { text: '🎵', key: msg.key } });
+            const statusMsg = await sock.sendMessage(
+                from,
+                { text: `*ɴᴏʀᴀ ꜱᴇᴀʀᴄʜɪɴɢ : ${toSmallCaps(query)}*` },
+                { quoted: msg }
+            );
 
             try {
                 let targetUrl = extractYoutubeUrl(query);
-                let searchTitle = null;
+                let fullTitle = null;
 
                 if (!targetUrl) {
                     const results = await searchYts(query);
                     targetUrl = results[0]?.url;
-                    searchTitle = results[0]?.title;
-                    if (!targetUrl) throw new Error('No matching song found.');
+                    fullTitle = results[0]?.title;
+                    if (!targetUrl) throw new Error('empty');
                 }
 
-                const data = await fetchJson(
+                if (fullTitle) {
+                    await sock.sendMessage(from, {
+                        text: `*ɴᴏʀᴀ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ : ${toSmallCaps(fullTitle)}*`,
+                        edit: statusMsg.key
+                    }).catch(() => {});
+                }
+
+                const data = await fetchJsonWithRetry(
                     `${API_BASE}/api/yta?url=${encodeURIComponent(targetUrl)}`
                 );
                 const info = data?.result;
                 const audioUrl = info?.audio_url || info?.download;
 
-                if (!data?.status || !audioUrl) {
-                    throw new Error(data?.error || data?.message || 'Could not fetch audio link.');
+                if (!audioUrl) throw new Error('empty');
+
+                const finalTitle = info.title || fullTitle || 'YouTube Audio';
+
+                if (!fullTitle) {
+                    await sock.sendMessage(from, {
+                        text: `*ɴᴏʀᴀ ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ : ${toSmallCaps(finalTitle)}*`,
+                        edit: statusMsg.key
+                    }).catch(() => {});
                 }
 
                 await sock.sendMessage(from, { react: { text: '⬇️', key: msg.key } });
-
-                const title = cleanName(info.title || searchTitle || 'YouTube_Audio');
 
                 await sock.sendMessage(
                     from,
@@ -184,15 +232,19 @@ module.exports = [
                         audio: { url: audioUrl },
                         mimetype: 'audio/mpeg',
                         ptt: false,
-                        fileName: `${title}.mp3`
+                        fileName: `${cleanName(finalTitle)}.mp3`
                     },
                     { quoted: msg }
                 );
 
+                await sock.sendMessage(from, {
+                    text: `*ɴᴏʀᴀ ᴅᴏᴡɴʟᴏᴀᴅᴇᴅ : ${toSmallCaps(finalTitle)}*`,
+                    edit: statusMsg.key
+                }).catch(() => {});
+
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg, statusMsg);
             }
         }
     },
@@ -201,10 +253,11 @@ module.exports = [
         aliases: ['ytsearch'],
         category: 'downloader',
         async execute(sock, msg, args, { reply, prefix }) {
+            const from = msg.key.remoteJid;
             const query = args.join(' ').trim();
             if (!query) return reply(`⚠️ *Provide a search query!*\n_Ex: ${prefix || '.'}yts kiliye kiliye_`);
 
-            await sock.sendMessage(msg.key.remoteJid, { react: { text: '🔎', key: msg.key } });
+            await sock.sendMessage(from, { react: { text: '🔎', key: msg.key } });
             try {
                 const results = (await searchYts(query)).slice(0, 5);
                 let out = `*◈ ʏᴏᴜᴛᴜʙᴇ ꜱᴇᴀʀᴄʜ*\n\n`;
@@ -212,8 +265,9 @@ module.exports = [
                     out += `*${i + 1}. ${v.title}*\n⏱️ ${v.duration || 'N/A'} • 👤 ${v.channel || 'YouTube'}\n🔗 ${v.url}\n\n`;
                 });
                 await reply(out.trim());
-            } catch (err) {
-                reply(`❌ *Search failed:* ${err.message}`);
+                await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     }
