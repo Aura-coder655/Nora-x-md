@@ -1,11 +1,64 @@
 const axios = require('axios');
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
-const API_BASE = 'https://kiraxmd-api.onrender.com';
+const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
 const NORA_FOOTER = '\n\n_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+const MAX_RETRIES = 3;
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+const OCR_LANGS = {
+    eng: 'English',
+    mal: 'Malayalam',
+    'eng+mal': 'English + Malayalam',
+    hin: 'Hindi',
+    'eng+hin': 'English + Hindi',
+    tam: 'Tamil',
+    tel: 'Telugu',
+    kan: 'Kannada',
+    ben: 'Bengali',
+    urd: 'Urdu',
+    ara: 'Arabic',
+    jpn: 'Japanese',
+    kor: 'Korean',
+    spa: 'Spanish',
+    fre: 'French',
+    ger: 'German',
+    rus: 'Russian'
+};
+
+const OCR_ALIASES = {
+    en: 'eng', english: 'eng',
+    ml: 'mal', malayalam: 'mal',
+    'en+ml': 'eng+mal', 'ml+en': 'eng+mal', 'mal+eng': 'eng+mal',
+    hi: 'hin', hindi: 'hin',
+    'en+hi': 'eng+hin', 'hi+en': 'eng+hin', 'hin+eng': 'eng+hin',
+    ta: 'tam', tamil: 'tam',
+    te: 'tel', telugu: 'tel',
+    kn: 'kan', kannada: 'kan',
+    bn: 'ben', bengali: 'ben',
+    ur: 'urd', urdu: 'urd',
+    ar: 'ara', arabic: 'ara',
+    ja: 'jpn', japanese: 'jpn',
+    ko: 'kor', korean: 'kor',
+    es: 'spa', spanish: 'spa',
+    fr: 'fre', french: 'fre',
+    de: 'ger', german: 'ger',
+    ru: 'rus', russian: 'rus'
+};
+
+function resolveOcrLang(input) {
+    if (!input) return null;
+    const key = input.toLowerCase().trim();
+    if (OCR_LANGS[key]) return key;
+    if (OCR_ALIASES[key]) return OCR_ALIASES[key];
+    return null;
+}
 
 function unwrapMsg(m) {
     if (!m) return null;
+    if (m.deviceSentMessage) return unwrapMsg(m.deviceSentMessage.message);
     if (m.ephemeralMessage) return unwrapMsg(m.ephemeralMessage.message);
     if (m.viewOnceMessage) return unwrapMsg(m.viewOnceMessage.message);
     if (m.viewOnceMessageV2) return unwrapMsg(m.viewOnceMessageV2.message);
@@ -14,13 +67,32 @@ function unwrapMsg(m) {
     return m;
 }
 
-async function getImageUrlOrUploadToUguu(msg, rawArgsText = '') {
+async function sendCalmError(sock, from, msg) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+    } catch {}
+}
+
+async function fetchWithRetry(url, timeout = 45000, retries = MAX_RETRIES) {
+    for (let i = 1; i <= retries; i++) {
+        try {
+            const { data } = await axios.get(url, { timeout });
+            if (data && data.status && data.result) return data;
+            throw new Error('empty');
+        } catch (err) {
+            if (i === retries) throw err;
+            await sleep(1200);
+        }
+    }
+}
+
+async function getImageUrlOrUpload(msg, rawArgsText = '') {
     const urlMatch = rawArgsText.match(/https?:\/\/[^\s]+/i);
     if (urlMatch) return urlMatch[0];
 
-    const rawQuoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const quoted = unwrapMsg(rawQuoted);
     const selfMsg = unwrapMsg(msg.message);
+    const quoted = unwrapMsg(selfMsg?.extendedTextMessage?.contextInfo?.quotedMessage);
 
     const imageMsg = quoted?.imageMessage || selfMsg?.imageMessage;
     if (imageMsg) {
@@ -28,21 +100,37 @@ async function getImageUrlOrUploadToUguu(msg, rawArgsText = '') {
         const chunks = [];
         for await (const chunk of stream) chunks.push(chunk);
         const buffer = Buffer.concat(chunks);
+        const blob = new Blob([buffer], { type: 'image/jpeg' });
+        const fileName = `nora_${Date.now()}.jpg`;
 
+        // 1. Primary: Uguu.se
+        try {
+            const form = new FormData();
+            form.append('files[]', blob, fileName);
+            const res = await fetch('https://uguu.se/upload', {
+                method: 'POST',
+                body: form,
+                headers: { 'User-Agent': 'Mozilla/5.0' },
+                signal: AbortSignal.timeout(25000)
+            });
+            const data = await res.json();
+            if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
+        } catch {}
+
+        // 2. Fallback: Catbox.moe
         const form = new FormData();
-        form.append('files[]', new Blob([buffer]), `nora_${Date.now()}.jpg`);
-
-        const res = await fetch('https://uguu.se/upload', {
+        form.append('reqtype', 'fileupload');
+        form.append('fileToUpload', blob, fileName);
+        const res = await fetch('https://catbox.moe/user/api.php', {
             method: 'POST',
             body: form,
             headers: { 'User-Agent': 'Mozilla/5.0' },
             signal: AbortSignal.timeout(30000)
         });
-        const data = await res.json();
-        if (data?.success && data?.files?.[0]?.url) {
-            return data.files[0].url;
-        }
-        throw new Error('Failed to upload image to Uguu.');
+        const text = (await res.text()).trim();
+        if (res.ok && text.startsWith('http')) return text;
+
+        throw new Error('upload_failed');
     }
 
     const qText = quoted?.conversation || quoted?.extendedTextMessage?.text || '';
@@ -50,6 +138,31 @@ async function getImageUrlOrUploadToUguu(msg, rawArgsText = '') {
     if (qUrl) return qUrl[0];
 
     return null;
+}
+
+// Auto-detect text language in image using GPT-4 Vision
+async function detectImageOcrLang(imgUrl) {
+    try {
+        const codes = Object.keys(OCR_LANGS).join(', ');
+        const prompt =
+            `Identify the primary language of the text in this image. ` +
+            `Reply with ONLY ONE exact code from this list: ${codes}. ` +
+            `If both English and Malayalam are present reply eng+mal. ` +
+            `If both English and Hindi are present reply eng+hin. ` +
+            `No explanation, only the code.`;
+
+        const { data } = await axios.get(
+            `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(prompt)}&model=5.6&image=${encodeURIComponent(imgUrl)}`,
+            { timeout: 25000 }
+        );
+
+        const raw = String(data?.result || '').toLowerCase().trim();
+        // Match combined codes first (eng+mal, eng+hin), then single codes
+        for (const code of Object.keys(OCR_LANGS).sort((a, b) => b.length - a.length)) {
+            if (raw.includes(code)) return code;
+        }
+    } catch {}
+    return 'eng';
 }
 
 module.exports = [
@@ -63,16 +176,17 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '🔍', key: msg.key } });
 
             try {
-                const imgUrl = await getImageUrlOrUploadToUguu(msg, args.join(' ').trim());
+                const imgUrl = await getImageUrlOrUpload(msg, args.join(' ').trim());
                 if (!imgUrl) {
-                    await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                    await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } });
                     return reply('⚠️ *Reply to an image or provide a valid Image URL!*');
                 }
 
-                const { data } = await axios.get(`${API_BASE}/api/removebg?url=${encodeURIComponent(imgUrl)}`, { timeout: 45000 });
-                if (!data?.status || !data?.result?.removed_bg) {
-                    throw new Error('Could not remove background from the image.');
-                }
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/removebg?url=${encodeURIComponent(imgUrl)}`,
+                    45000
+                );
+                if (!data.result?.removed_bg) throw new Error('empty');
 
                 const base64Data = data.result.removed_bg.replace(/^data:image\/\w+;base64,/, '');
                 const imageBuffer = Buffer.from(base64Data, 'base64');
@@ -83,51 +197,81 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (e) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${e.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
 
-    // 2. OCR
+    // 2. OCR (Auto Language Detect + All 17 Languages)
     {
         command: 'ocr',
         aliases: ['img2text', 'readimg'],
         category: 'utility',
         async execute(sock, msg, args, { reply, footerText, prefix }) {
             const from = msg.key.remoteJid;
+            const p = prefix || '.';
             const rawText = args.join(' ').trim();
-            const langArg = args.find(a => /^[a-z]{3}$/i.test(a) && !/^https?:/i.test(a)) || 'eng';
+
+            if (args[0] && ['list', 'langs', 'lang'].includes(args[0].toLowerCase())) {
+                const lines = Object.entries(OCR_LANGS)
+                    .map(([code, name]) => `┃ ◈ \`${code}\` — ${name}`)
+                    .join('\n');
+                return reply(
+                    `╭━━〔 *🔤 ᴏᴄʀ ʟᴀɴɢᴜᴀɢᴇꜱ (17)* 〕━━╮\n` +
+                    `${lines}\n` +
+                    `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                    `_Auto-detect: Reply to photo with \`${p}ocr\`_\n` +
+                    `_Manual: Reply to photo with \`${p}ocr mal\` or \`${p}ocr eng+mal\`_`
+                );
+            }
 
             await sock.sendMessage(from, { react: { text: '🔍', key: msg.key } });
 
             try {
-                const imgUrl = await getImageUrlOrUploadToUguu(msg, rawText);
+                const imgUrl = await getImageUrlOrUpload(msg, rawText);
                 if (!imgUrl) {
-                    await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                    return reply(`⚠️ *Reply to an image or provide an Image URL!*\n_Ex: ${prefix || '.'}ocr (reply to photo)_`);
+                    await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } });
+                    return reply(
+                        `⚠️ *Reply to an image or provide an Image URL!*\n` +
+                        `_Auto-detect: ${p}ocr (reply to photo)_\n` +
+                        `_Languages: ${p}ocr list_`
+                    );
                 }
 
-                const { data } = await axios.get(
-                    `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(langArg)}`,
-                    { timeout: 60000 }
+                // Check if user manually passed a language code/name; otherwise auto-detect
+                let langCode = null;
+                for (const token of args) {
+                    if (/^https?:/i.test(token)) continue;
+                    const resolved = resolveOcrLang(token);
+                    if (resolved) {
+                        langCode = resolved;
+                        break;
+                    }
+                }
+
+                const isAuto = !langCode;
+                if (!langCode) {
+                    langCode = await detectImageOcrLang(imgUrl);
+                }
+
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/ocr?url=${encodeURIComponent(imgUrl)}&lang=${encodeURIComponent(langCode)}`,
+                    60000
                 );
-                if (!data?.status || !data?.result?.text) {
-                    throw new Error('No text detected in the image.');
-                }
+                if (!data.result?.text) throw new Error('empty');
 
+                const langLabel = OCR_LANGS[langCode] || data.result.language || langCode;
                 const out =
                     `*◈ ɴᴏʀᴀ ᴏᴄʀ*\n` +
-                    `*ʟᴀɴɢ:* ${data.result.language || langArg} • *ᴄᴏɴꜰɪᴅᴇɴᴄᴇ:* ${data.result.confidence ?? 'N/A'}%\n\n` +
+                    `*ʟᴀɴɢ:* ${langLabel}${isAuto ? ' (Auto)' : ''} • *ᴄᴏɴꜰɪᴅᴇɴᴄᴇ:* ${data.result.confidence ?? 'N/A'}%\n\n` +
                     `${data.result.text.trim()}` +
                     (footerText || NORA_FOOTER);
 
                 await sock.sendMessage(from, { text: out }, { quoted: msg });
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (e) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴏᴄʀ ꜰᴀɪʟᴇᴅ:* ${e.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -142,16 +286,17 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '✨', key: msg.key } });
 
             try {
-                const imgUrl = await getImageUrlOrUploadToUguu(msg, args.join(' ').trim());
+                const imgUrl = await getImageUrlOrUpload(msg, args.join(' ').trim());
                 if (!imgUrl) {
-                    await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+                    await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } });
                     return reply(`⚠️ *Reply to an image or provide an Image URL!*\n_Ex: ${prefix || '.'}upscale (reply to photo)_`);
                 }
 
-                const { data } = await axios.get(`${API_BASE}/api/upscale?url=${encodeURIComponent(imgUrl)}`, { timeout: 90000 });
-                if (!data?.status || !data?.result?.upscaled) {
-                    throw new Error('Failed to upscale image.');
-                }
+                const data = await fetchWithRetry(
+                    `${API_BASE}/api/upscale?url=${encodeURIComponent(imgUrl)}`,
+                    90000
+                );
+                if (!data.result?.upscaled) throw new Error('empty');
 
                 const res = data.result;
                 const caption =
@@ -165,9 +310,8 @@ module.exports = [
                 }, { quoted: msg });
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (e) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴜᴘꜱᴄᴀʟᴇ ꜰᴀɪʟᴇᴅ:* ${e.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -187,13 +331,11 @@ module.exports = [
             await sock.sendMessage(from, { react: { text: '🌤️', key: msg.key } });
 
             try {
-                const { data } = await axios.get(
+                const data = await fetchWithRetry(
                     `${API_BASE}/api/weather?city=${encodeURIComponent(city)}&days=7`,
-                    { timeout: 30000 }
+                    30000
                 );
-                if (!data?.status || !data?.result?.current) {
-                    throw new Error('Weather data not found.');
-                }
+                if (!data.result?.current) throw new Error('empty');
 
                 const { location: loc, current: cur, forecast = [] } = data.result;
                 let text =
@@ -213,9 +355,8 @@ module.exports = [
 
                 await sock.sendMessage(from, { text: text.trim() + (footerText || NORA_FOOTER) }, { quoted: msg });
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (e) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ᴡᴇᴀᴛʜᴇʀ ꜰᴀɪʟᴇᴅ:* ${e.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     }

@@ -1,18 +1,18 @@
 module.exports = {
-  command: 'ping',
-  aliases: ['speed', 'latency'],
-  category: 'general',
-  execute: async (sock, msg, args, { from }) => {
-    const pingMsg = await sock.sendMessage(from, { text: '⏳ Pinging...' }, { quoted: msg });
+    command: 'ping',
+    aliases: ['speed', 'latency'],
+    category: 'general',
+    execute: async (sock, msg, args, { from }) => {
+        const start = Date.now();
+        const pingMsg = await sock.sendMessage(from, {
+            text: '◌ _ɴᴏʀᴀ ᴘɪɴɢɪɴɢ..._'
+        }, { quoted: msg });
 
-    const start = msg.messageTimestamp?.low
-      ? msg.messageTimestamp.low * 1000
-      : msg.messageTimestamp * 1000;
-    const ping = Date.now() - start;
+        const latency = Date.now() - start;
 
-    await sock.sendMessage(from, {
-      text: `🚀 *Pong!* 🏓\n\n⚡ Speed: ${ping}ms`,
-      edit: pingMsg.key
-    });
-  }
+        await sock.sendMessage(from, {
+            text: `⚡ *ɴᴏʀᴀ ʟᴀᴛᴇɴᴄʏ:* ${latency} ᴍꜱ`,
+            edit: pingMsg.key
+        });
+    }
 };
