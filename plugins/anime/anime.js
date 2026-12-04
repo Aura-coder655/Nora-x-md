@@ -1,17 +1,23 @@
 const axios = require('axios');
 
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+
+async function sendCalmError(sock, from, msg) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+    } catch {}
+}
 
 async function fetchAnimeApi(endpoint, timeoutMs = 30000) {
     const res = await fetch(`${API_BASE}/api/${endpoint}`, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
         signal: AbortSignal.timeout(timeoutMs)
     });
-    if (!res.ok) throw new Error(`API HTTP ${res.status}`);
+    if (!res.ok) throw new Error('failed');
     const data = await res.json();
-    if (!data?.status || !data?.result) {
-        throw new Error(data?.message || 'Could not fetch media from API.');
-    }
+    if (!data?.status || !data?.result) throw new Error('empty');
     return data.result;
 }
 
@@ -20,7 +26,7 @@ function createImageCommand(command, endpoint, title, aliases = []) {
         command,
         aliases,
         category: 'anime',
-        async execute(sock, msg, args, { reply, footerText }) {
+        async execute(sock, msg, args, { footerText }) {
             const from = msg.key.remoteJid;
             await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
 
@@ -37,9 +43,8 @@ function createImageCommand(command, endpoint, title, aliases = []) {
                     { quoted: msg }
                 );
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     };
@@ -50,7 +55,7 @@ module.exports = [
         command: 'astatus',
         aliases: ['animestatus', 'amv'],
         category: 'anime',
-        async execute(sock, msg, args, { reply, footerText }) {
+        async execute(sock, msg, args, { footerText }) {
             const from = msg.key.remoteJid;
             await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
 
@@ -68,9 +73,8 @@ module.exports = [
                     { quoted: msg }
                 );
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -78,7 +82,7 @@ module.exports = [
         command: 'couplepp',
         aliases: ['cpp', 'couple'],
         category: 'anime',
-        async execute(sock, msg, args, { reply, footerText }) {
+        async execute(sock, msg, args, { footerText }) {
             const from = msg.key.remoteJid;
             await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
 
@@ -109,9 +113,8 @@ module.exports = [
                 }
 
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },
@@ -119,7 +122,7 @@ module.exports = [
         command: 'waifu',
         aliases: ['waifupic'],
         category: 'anime',
-        async execute(sock, msg, args, { reply, footerText }) {
+        async execute(sock, msg, args, { footerText }) {
             const from = msg.key.remoteJid;
             await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } });
 
@@ -141,9 +144,8 @@ module.exports = [
                     { quoted: msg }
                 );
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } });
-            } catch (err) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
-                reply(`❌ *ꜰᴀɪʟᴇᴅ:* ${err.message}`);
+            } catch {
+                await sendCalmError(sock, from, msg);
             }
         }
     },

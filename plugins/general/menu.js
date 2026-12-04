@@ -10,20 +10,43 @@ const toSmallCaps = (text) => {
     return String(text).toLowerCase().split('').map(c => map[c] || c).join('');
 };
 
+const formatMem = (bytes) => {
+    if (bytes >= 1024 ** 3) return `${(bytes / (1024 ** 3)).toFixed(1)} ɢʙ`;
+    return `${(bytes / (1024 ** 2)).toFixed(0)} ᴍʙ`;
+};
+
+const detectPlatform = () => {
+    const env = process.env;
+    const host = (os.hostname() || '').toLowerCase();
+
+    if (env.RENDER || env.RENDER_SERVICE_ID) return 'Render';
+    if (env.RAILWAY_ENVIRONMENT || env.RAILWAY_PROJECT_ID) return 'Railway';
+    if (env.KOYEB_APP_NAME || env.KOYEB_SERVICE_NAME) return 'Koyeb';
+    if (env.DYNO || env.HEROKU_APP_NAME) return 'Heroku';
+    if (env.KATABUMP || host.includes('katabump') || String(env.P_SERVER_LOCATION || '').toLowerCase().includes('katabump')) return 'Katabump';
+    if (env.P_SERVER_UUID || env.PTERODACTYL || env.SERVER_PORT) return 'Panel';
+    if (env.REPL_ID || env.REPL_SLUG) return 'Replit';
+    if (env.VERCEL) return 'Vercel';
+    if (env.FLY_APP_NAME) return 'Fly.io';
+    if (os.platform() === 'win32') return 'Windows';
+    return 'VPS';
+};
+
 module.exports = {
     command: 'menu',
     aliases: ['help', 'commands'],
     category: 'general',
     execute: async (sock, msg, args, { prefix, activeSettings, commands, from, config }) => {
-        // External ഉണ്ടെങ്കിൽ അത് അതുപോലെ എടുക്കും, ഇല്ലെങ്കിൽ Default Small Caps
         const botName = activeSettings.botName ? activeSettings.botName : toSmallCaps('NORA X MD');
-        const ownerName = activeSettings.ownerName ? activeSettings.ownerName : toSmallCaps('Madhav'); 
+        const ownerName = activeSettings.ownerName ? activeSettings.ownerName : toSmallCaps('Madhav');
         const userName = msg.pushName ? msg.pushName : toSmallCaps('User');
         const prefixStr = prefix ? prefix : toSmallCaps('None');
+        const modeStr = toSmallCaps(activeSettings.mode || 'public');
+        const platformStr = toSmallCaps(detectPlatform());
 
-        const freeMem = (os.freemem() / (1024 * 1024)).toFixed(0);
-        const totalMem = (os.totalmem() / (1024 * 1024)).toFixed(0);
-        const memStr = `${freeMem} ᴍʙ / ${totalMem} ᴍʙ`;
+        const totalMem = os.totalmem();
+        const usedMem = totalMem - os.freemem();
+        const memStr = `${formatMem(usedMem)} / ${formatMem(totalMem)}`;
 
         const uptime = process.uptime();
         const h = Math.floor(uptime / 3600).toString().padStart(2, '0');
@@ -31,42 +54,50 @@ module.exports = {
         const s = Math.floor(uptime % 60).toString().padStart(2, '0');
         const uptimeStr = `${h}:${m}:${s}`;
 
-        let visiblePluginsCount = 0; 
+        let visiblePluginsCount = 0;
         const categories = {};
-        
+
         commands.forEach((cmd) => {
             if (cmd.category === 'hidden') return;
-            
+
             const cat = (cmd.category || 'general').toUpperCase();
             if (!categories[cat]) categories[cat] = [];
-            
+
             const mainCommand = cmd.command.toLowerCase();
             if (!categories[cat].includes(mainCommand)) {
                 categories[cat].push(mainCommand);
-                visiblePluginsCount++; 
+                visiblePluginsCount++;
             }
+        });
+
+        // Put GENERAL on top, rest sorted alphabetically
+        const orderedCats = Object.keys(categories).sort((a, b) => {
+            if (a === 'GENERAL') return -1;
+            if (b === 'GENERAL') return 1;
+            return a.localeCompare(b);
         });
 
         const totalUsers = config.getTotalUsers ? config.getTotalUsers() : 1;
 
-        let menuStr = `╭━━━『 ${botName} 』━━━╮\n` +
-                      `┃\n` +
-                      `┃  ᴜꜱᴇʀ      : ${userName}\n` +
-                      `┃  ᴏᴡɴᴇʀ     : ${ownerName}\n` +
-                      `┃  ᴘʀᴇꜰɪx    : ${prefixStr}\n` +
-                      `┃  ᴍᴏᴅᴇ      : ᴘᴜʙʟɪᴄ\n` +
-                      `┃  ᴘʟᴀᴛꜰᴏʀᴍ : ᴡʜᴀᴛꜱᴀᴘᴘ\n` +
-                      `┃  ᴍᴇᴍᴏʀʏ    : ${memStr}\n` +
-                      `┃  ᴜᴘᴛɪᴍᴇ    : ${uptimeStr}\n` +
-                      `┃  ᴜꜱᴇʀꜱ     : ${totalUsers}\n` +
-                      `┃  ᴘʟᴜɢɪɴꜱ   : ${visiblePluginsCount}\n` +
-                      `┃\n` +
-                      `╰━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                      `      ▰▰▰ ᴄᴏᴍᴍᴀɴᴅ ʜᴜʙ ▰▰▰\n\n`;
+        let menuStr =
+            `╭━━━『 ${botName} 』━━━╮\n` +
+            `┃\n` +
+            `┃  ᴜꜱᴇʀ      : ${userName}\n` +
+            `┃  ᴏᴡɴᴇʀ     : ${ownerName}\n` +
+            `┃  ᴘʀᴇꜰɪx    : ${prefixStr}\n` +
+            `┃  ᴍᴏᴅᴇ      : ${modeStr}\n` +
+            `┃  ᴘʟᴀᴛꜰᴏʀᴍ : ${platformStr}\n` +
+            `┃  ʀᴀᴍ       : ${memStr}\n` +
+            `┃  ᴜᴘᴛɪᴍᴇ    : ${uptimeStr}\n` +
+            `┃  ᴜꜱᴇʀꜱ     : ${totalUsers}\n` +
+            `┃  ᴘʟᴜɢɪɴꜱ   : ${visiblePluginsCount}\n` +
+            `┃\n` +
+            `╰━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+            `      ▰▰▰ ᴄᴏᴍᴍᴀɴᴅ ʜᴜʙ ▰▰▰\n\n`;
 
-        for (const cat in categories) {
+        for (const cat of orderedCats) {
             const catTitle = toSmallCaps(cat);
-            
+
             menuStr += `╭━━〔 ${catTitle} 〕━━\n`;
             categories[cat].forEach(c => {
                 menuStr += `┃ ◈ ${toSmallCaps(c)}\n`;

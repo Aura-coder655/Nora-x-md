@@ -1,8 +1,12 @@
 const axios = require('axios');
 const { getSection, saveSection, onSync } = require('../../lib/dbSync');
 
-const API_BASE = 'https://kiraxmd-api.onrender.com';
+const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
 const NORA_FOOTER = '\n\n_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ x ᴍᴅ_';
+const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
+const MAX_RETRIES = 3;
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // 💾 Unified DB (nora_database.json + MongoDB)
 const DEFAULT_DL = {
@@ -39,6 +43,7 @@ function isEnabledForChat(from) {
 
 function unwrapMsg(m) {
     if (!m) return null;
+    if (m.deviceSentMessage) return unwrapMsg(m.deviceSentMessage.message);
     if (m.ephemeralMessage) return unwrapMsg(m.ephemeralMessage.message);
     if (m.viewOnceMessage) return unwrapMsg(m.viewOnceMessage.message);
     if (m.viewOnceMessageV2) return unwrapMsg(m.viewOnceMessageV2.message);
@@ -55,6 +60,24 @@ function extractText(msg) {
         m.videoMessage?.caption ||
         ''
     ).trim();
+}
+
+async function sendCalmError(sock, from, msg) {
+    try {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } });
+        await sock.sendMessage(from, { text: CALM_ERROR }, { quoted: msg });
+    } catch {}
+}
+
+async function withRetry(fn, retries = MAX_RETRIES) {
+    for (let attempt = 1; attempt <= retries; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            if (attempt >= retries) throw err;
+            await sleep(1500);
+        }
+    }
 }
 
 // 🔗 Platform Detectors + Existing Plugin Aliases + API Fallback
@@ -81,7 +104,7 @@ const PLATFORMS = [
         name: 'YouTube',
         regex: /https?:\/\/(?:(?:www|m)\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/)\S+|youtu\.be\/\S+)/i,
         cmdAliases: ['ytmp4', 'ytv', 'yt', 'video'],
-        apiPath: '/api/ytmp4?url='
+        apiPath: '/api/ytv2?quality=720&url='
     },
     {
         name: 'X / Twitter',
@@ -100,7 +123,7 @@ const PLATFORMS = [
         regex: /https?:\/\/(?:www\.)?(?:snapchat\.com\/(?:spotlight|t|add)\/\S+|t\.snapchat\.com\/\S+)/i,
         cmdAliases: ['snap', 'snapchat', 'snapdl'],
         apiPath: '/api/snapchat?url=',
-        future: true // Flip to false once Snap API/plugin is ready
+        future: true
     }
 ];
 
@@ -123,6 +146,8 @@ async function fallbackApiDownload(sock, msg, from, platform, url) {
     const { data } = await axios.get(`${API_BASE}${platform.apiPath}${encodeURIComponent(url)}`, { timeout: 30000 });
     const res = data?.result || data?.data || data;
     const mediaUrl =
+        res?.download ||
+        res?.stream_url ||
         res?.url ||
         res?.video ||
         res?.hd ||
@@ -130,7 +155,7 @@ async function fallbackApiDownload(sock, msg, from, platform, url) {
         res?.download_url ||
         (Array.isArray(res) ? (res[0]?.url || res[0]?.video) : null);
 
-    if (!mediaUrl || typeof mediaUrl !== 'string') throw new Error('No media URL returned');
+    if (!mediaUrl || typeof mediaUrl !== 'string') throw new Error('empty');
 
     const isImage = /\.(jpg|jpeg|png|webp)(\?|$)/i.test(mediaUrl);
     if (isImage) {
@@ -171,7 +196,7 @@ module.exports = [
             if (!matchedPlatform || !matchedUrl) return false;
             if (isDuplicate(from, matchedUrl)) return false;
 
-            // 1️⃣ Delegate to an existing installed downloader plugin if present
+            // 1️⃣ Delegate to an existing installed downloader plugin if present (with 3 retries)
             const cmds = extra.commands;
             if (cmds && typeof cmds.get === 'function') {
                 for (const alias of matchedPlatform.cmdAliases) {
@@ -179,15 +204,15 @@ module.exports = [
                     if (plugin && typeof plugin.execute === 'function') {
                         await sock.sendMessage(from, { react: { text: '📥', key: msg.key } }).catch(() => {});
                         try {
-                            await plugin.execute(sock, msg, [matchedUrl], {
+                            await withRetry(() => plugin.execute(sock, msg, [matchedUrl], {
                                 ...extra,
                                 prefix: extra.prefix || '.'
-                            });
+                            }));
                             await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
                             return true;
                         } catch {
-                            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
-                            return false;
+                            await sendCalmError(sock, from, msg);
+                            return true;
                         }
                     }
                 }
@@ -195,15 +220,15 @@ module.exports = [
 
             if (matchedPlatform.future) return false;
 
-            // 2️⃣ Direct API Fallback
+            // 2️⃣ Direct API Fallback (with 3 retries)
             try {
                 await sock.sendMessage(from, { react: { text: '📥', key: msg.key } }).catch(() => {});
-                await fallbackApiDownload(sock, msg, from, matchedPlatform, matchedUrl);
+                await withRetry(() => fallbackApiDownload(sock, msg, from, matchedPlatform, matchedUrl));
                 await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
                 return true;
             } catch {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
-                return false;
+                await sendCalmError(sock, from, msg);
+                return true;
             }
         },
 
