@@ -8,6 +8,7 @@ const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
 const execFileAsync = promisify(execFile);
 const API_BASE = (process.env.KIRAXMD_API || 'https://kiraxmd-api.onrender.com').replace(/\/+$/, '');
+const IMGBB_KEY = (process.env.IMGBB_API_KEY || '').trim();
 const NORA_FOOTER = '_ᴘᴏᴡᴇʀᴇᴅ ʙʏ ɴᴏʀᴀ_';
 const CALM_ERROR = '⚠️ Something went wrong. Please try again in a moment.';
 const MENU_TTL_MS = 5 * 60 * 1000;
@@ -91,15 +92,17 @@ async function convertToMp3Temp(inputPath) {
     return outPath;
 }
 
+// Uploader Order: Catbox -> Uguu -> ImgBB (images) -> Tmpfiles -> Litterbox
 async function uploadMediaUrl(filePath, fileName) {
     const fileBuf = await fs.readFile(filePath);
     const blob = new Blob([fileBuf]);
+    const isImage = /\.(jpe?g|png|webp|gif|bmp)$/i.test(fileName);
 
+    // 1. Catbox (Permanent)
     try {
         const form = new FormData();
         form.append('reqtype', 'fileupload');
         form.append('fileToUpload', blob, fileName);
-
         const res = await fetch('https://catbox.moe/user/api.php', {
             method: 'POST',
             body: form,
@@ -110,67 +113,75 @@ async function uploadMediaUrl(filePath, fileName) {
         if (res.ok && text.startsWith('http')) return { url: text, host: 'Catbox' };
     } catch {}
 
-    for (let i = 1; i <= 3; i++) {
+    // 2. Uguu
+    try {
+        const form = new FormData();
+        form.append('files[]', blob, fileName);
+        const res = await fetch('https://uguu.se/upload', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.success && data?.files?.[0]?.url) return { url: data.files[0].url, host: 'Uguu' };
+    } catch {}
+
+    // 3. ImgBB (Images only, requires IMGBB_API_KEY)
+    if (isImage && IMGBB_KEY) {
         try {
             const form = new FormData();
-            form.append('files[]', blob, fileName);
-
-            const res = await fetch('https://uguu.se/upload', {
+            form.append('image', fileBuf.toString('base64'));
+            const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(IMGBB_KEY)}`, {
                 method: 'POST',
                 body: form,
                 headers: { 'User-Agent': 'Mozilla/5.0' },
-                signal: AbortSignal.timeout(30000)
+                signal: AbortSignal.timeout(25000)
             });
-
             const data = await res.json();
-            if (data?.success && data?.files?.[0]?.url) {
-                return { url: data.files[0].url, host: 'Uguu' };
-            }
+            const imgUrl = data?.data?.url || data?.data?.display_url;
+            if (data?.success && imgUrl) return { url: imgUrl, host: 'ImgBB' };
         } catch {}
-        if (i < 3) await sleep(1200);
     }
+
+    // 4. Tmpfiles (Direct Link)
+    try {
+        const form = new FormData();
+        form.append('file', blob, fileName);
+        const res = await fetch('https://tmpfiles.org/api/v1/upload', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.data?.url) {
+            const direct = data.data.url.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+            return { url: direct, host: 'Tmpfiles' };
+        }
+    } catch {}
+
+    // 5. Litterbox (72h)
+    try {
+        const form = new FormData();
+        form.append('reqtype', 'fileupload');
+        form.append('time', '72h');
+        form.append('fileToUpload', blob, fileName);
+        const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const text = (await res.text()).trim();
+        if (res.ok && text.startsWith('http')) return { url: text, host: 'Litterbox' };
+    } catch {}
 
     throw new Error('upload_failed');
 }
 
 async function uploadShazamMp3(filePath, fileName) {
-    const fileBuf = await fs.readFile(filePath);
-    const blob = new Blob([fileBuf], { type: 'audio/mpeg' });
-
-    for (let i = 1; i <= 2; i++) {
-        try {
-            const form = new FormData();
-            form.append('files[]', blob, fileName);
-
-            const res = await fetch('https://uguu.se/upload', {
-                method: 'POST',
-                body: form,
-                headers: { 'User-Agent': 'Mozilla/5.0' },
-                signal: AbortSignal.timeout(30000)
-            });
-
-            const data = await res.json();
-            if (data?.success && data?.files?.[0]?.url) {
-                return { url: data.files[0].url, host: 'Uguu' };
-            }
-        } catch {}
-        if (i < 2) await sleep(1000);
-    }
-
-    const form = new FormData();
-    form.append('reqtype', 'fileupload');
-    form.append('fileToUpload', blob, fileName);
-
-    const res = await fetch('https://catbox.moe/user/api.php', {
-        method: 'POST',
-        body: form,
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(30000)
-    });
-    const text = (await res.text()).trim();
-    if (res.ok && text.startsWith('http')) return { url: text, host: 'Catbox' };
-
-    throw new Error('upload_failed');
+    return uploadMediaUrl(filePath, fileName);
 }
 
 const LANG_MAP = {

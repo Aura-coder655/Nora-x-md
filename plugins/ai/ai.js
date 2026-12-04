@@ -26,16 +26,16 @@ function getQuery(msg, args) {
     return query.trim();
 }
 
-function getImageNode(msg) {
+function getImageMedia(msg) {
     const root = unwrapMsg(msg.message);
     const quoted = unwrapMsg(root?.extendedTextMessage?.contextInfo?.quotedMessage);
-    if (quoted?.imageMessage) return quoted.imageMessage;
-    if (root?.imageMessage) return root.imageMessage;
+    if (quoted?.imageMessage) return { node: quoted.imageMessage, type: 'image' };
+    if (root?.imageMessage) return { node: root.imageMessage, type: 'image' };
     if (quoted?.documentMessage && String(quoted.documentMessage.mimetype || '').startsWith('image/')) {
-        return quoted.documentMessage;
+        return { node: quoted.documentMessage, type: 'document' };
     }
     if (root?.documentMessage && String(root.documentMessage.mimetype || '').startsWith('image/')) {
-        return root.documentMessage;
+        return { node: root.documentMessage, type: 'document' };
     }
     return null;
 }
@@ -68,7 +68,54 @@ async function uploadImageBuffer(buffer, prefix = 'img') {
     const blob = new Blob([buffer], { type: 'image/jpeg' });
     const fileName = `${prefix}_${Date.now()}.jpg`;
 
-    // 1. Primary: Uguu.se
+    // 1. Tmpfiles (fast direct link)
+    try {
+        const form = new FormData();
+        form.append('file', blob, fileName);
+        const res = await fetch('https://tmpfiles.org/api/v1/upload', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.data?.url) {
+            return data.data.url.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+        }
+    } catch {}
+
+    // 2. Catbox
+    try {
+        const form = new FormData();
+        form.append('reqtype', 'fileupload');
+        form.append('fileToUpload', blob, fileName);
+        const res = await fetch('https://catbox.moe/user/api.php', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const text = (await res.text()).trim();
+        if (res.ok && text.startsWith('http')) return text;
+    } catch {}
+
+    // 3. Litterbox (72h)
+    try {
+        const form = new FormData();
+        form.append('reqtype', 'fileupload');
+        form.append('time', '72h');
+        form.append('fileToUpload', blob, fileName);
+        const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const text = (await res.text()).trim();
+        if (res.ok && text.startsWith('http')) return text;
+    } catch {}
+
+    // 4. Uguu
     try {
         const form = new FormData();
         form.append('files[]', blob, fileName);
@@ -76,24 +123,25 @@ async function uploadImageBuffer(buffer, prefix = 'img') {
             method: 'POST',
             body: form,
             headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(25000)
+            signal: AbortSignal.timeout(20000)
         });
         const data = await res.json();
         if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
     } catch {}
 
-    // 2. Fallback: Catbox.moe
-    const form = new FormData();
-    form.append('reqtype', 'fileupload');
-    form.append('fileToUpload', blob, fileName);
-    const res = await fetch('https://catbox.moe/user/api.php', {
-        method: 'POST',
-        body: form,
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(30000)
-    });
-    const text = (await res.text()).trim();
-    if (res.ok && text.startsWith('http')) return text;
+    // 5. Qu.ax
+    try {
+        const form = new FormData();
+        form.append('files[]', blob, fileName);
+        const res = await fetch('https://qu.ax/upload.php', {
+            method: 'POST',
+            body: form,
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(20000)
+        });
+        const data = await res.json();
+        if (data?.success && data?.files?.[0]?.url) return data.files[0].url;
+    } catch {}
 
     throw new Error('upload_failed');
 }
@@ -107,14 +155,7 @@ function createAiChatCommand(command, model, emoji, aliases = []) {
             const from = msg.key.remoteJid;
             const query = getQuery(msg, args);
             if (!query) {
-                return reply(`⚠️ *Provide a prompt!*\n_Ex: ${prefix || '.'}${command} hey_`);
-            }
-
-            await sock.sendMessage(from, { react: { text: emoji, key: msg.key } });
-            try {
-                const answer = await withRetry(async () => {
-                    const { data } = await axios.get(
-                        `${API_BASE}/api/aichat?prompt=${encodeURIComponent(query)}&model=${encodeURIComponent(model)}`,
+                return reply(`⚠️ *Provide a prompt!*\n_Ex: ${prefix || '.'}${command} hey_`); }  await sock.sendMessage(from, { react: { text: emoji, key: msg.key } }); try { const answer = await withRetry(async () => { const { data } = await axios.get( `${API_BASE}/api/aichat?prompt=${encodeURIComponent(query)}&model=${encodeURIComponent(model)}`,
                         { timeout: 60000 }
                     );
                     const resText = data?.result?.response;
@@ -132,50 +173,25 @@ function createAiChatCommand(command, model, emoji, aliases = []) {
 }
 
 module.exports = [
-    // 1. GPT-4 (Text + Image Recognition, model=5.6)
+    // 1. GPT-4 (Text Only, model=5.6)
     {
         command: 'chatgpt4',
         aliases: ['gpt', 'gpt4'],
         category: 'ai',
-        async execute(sock, msg, args, { reply, prefix }) {
+        async execute(sock, msg, args, { reply }) {
             const from = msg.key.remoteJid;
-            const p = prefix || '.';
-            const imgNode = getImageNode(msg);
-            const rawArgs = args.join(' ').trim();
-            const urlMatch = rawArgs.match(/^https?:\/\/\S+/i);
-
-            let imageUrl = null;
-            let promptText = rawArgs;
-
-            if (urlMatch) {
-                imageUrl = urlMatch[0];
-                promptText = rawArgs.slice(imageUrl.length).trim();
-            } else if (!promptText && !imgNode) {
-                promptText = getQuery(msg, args);
-            }
-
-            if (!promptText && !imgNode && !imageUrl) {
-                return reply(
-                    `⚠️ ᴡʜᴀᴛ ᴅᴏ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴀsᴋ?\n` +
-                    `_ᴛᴇxᴛ: ${p}ɢᴘᴛ ᴡʀɪᴛᴇ ᴀɴ ᴇꜱꜱᴀʏ ᴀʙᴏᴜᴛ ɪɴᴅɪᴀ_\n` +
-                    `_ɪᴍᴀɢᴇ: ʀᴇᴘʟʏ ᴛᴏ ᴀɴ ɪᴍᴀɢᴇ ᴡɪᴛʜ ${p}ɢᴘᴛ ᴏʀ ${p}ɢᴘᴛ ᴅᴇꜱᴄʀɪʙᴇ ᴛʜɪꜱ_`
-                );
+            const query = getQuery(msg, args);
+            if (!query) {
+                return reply('⚠️ ᴡʜᴀᴛ ᴅᴏ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴀsᴋ?\n_ᴇxᴀᴍᴘʟᴇ: .ɢᴘᴛ ᴡʀɪᴛᴇ ᴀɴ ᴇꜱꜱᴀʏ ᴀʙᴏᴜᴛ ɪɴᴅɪᴀ_');
             }
 
             await sock.sendMessage(from, { react: { text: '🧠', key: msg.key } });
             try {
-                if (imgNode && !imageUrl) {
-                    const stream = await downloadContentFromMessage(imgNode, 'image');
-                    const buf = await streamToBuffer(stream);
-                    imageUrl = await uploadImageBuffer(buf, 'gpt4');
-                }
-
-                const finalPrompt = promptText || 'Describe and analyze this image in detail.';
-                const apiURL = `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(finalPrompt)}&model=5.6` +
-                    (imageUrl ? `&image=${encodeURIComponent(imageUrl)}` : '');
-
                 let aiResponse = await withRetry(async () => {
-                    const { data } = await axios.get(apiURL, { timeout: 60000 });
+                    const { data } = await axios.get(
+                        `${API_BASE}/api/gpt4?prompt=${encodeURIComponent(query)}&model=5.6`,
+                        { timeout: 60000 }
+                    );
                     if (data?.status && data?.result) return String(data.result);
                     throw new Error('empty');
                 });
@@ -316,28 +332,16 @@ module.exports = [
         async execute(sock, msg, args, { reply, prefix }) {
             const from = msg.key.remoteJid;
             const p = prefix || '.';
-            const imgNode = getImageNode(msg);
+            const imgMedia = getImageMedia(msg);
 
             const query = args.join(' ').trim();
             const isUrl = /^https?:\/\/\S+/i.test(query);
 
-            if (!query && !imgNode) {
+            if (!query && !imgMedia) {
                 return reply(
                     `⚠️ *Provide a math problem or reply to a math image!*\n` +
                     `_Text: ${p}mathgpt 2+2_\n` +
-                    `_Image: Reply to a math photo with ${p}mathgpt_`
-                );
-            }
-
-            await sock.sendMessage(from, { react: { text: '🧮', key: msg.key } });
-            try {
-                let apiUrl;
-                if (imgNode) {
-                    const stream = await downloadContentFromMessage(imgNode, 'image');
-                    const buf = await streamToBuffer(stream);
-                    const imgUrl = await uploadImageBuffer(buf, 'math');
-                    apiUrl = `${API_BASE}/api/mathgpt?image=${encodeURIComponent(imgUrl)}` +
-                        (query ? `&q=${encodeURIComponent(query)}` : '');
+                    `_Image: Reply to a math photo with ${p}mathgpt_` ); }  await sock.sendMessage(from, { react: { text: '🧮', key: msg.key } }); try { let apiUrl; if (imgMedia) { const stream = await downloadContentFromMessage(imgMedia.node, imgMedia.type); const buf = await streamToBuffer(stream); const imgUrl = await uploadImageBuffer(buf, 'math'); apiUrl = `${API_BASE}/api/mathgpt?image=${encodeURIComponent(imgUrl)}` + (query ? `&q=${encodeURIComponent(query)}` : '');
                 } else if (isUrl) {
                     apiUrl = `${API_BASE}/api/mathgpt?image=${encodeURIComponent(query)}`;
                 } else {
