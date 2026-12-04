@@ -92,13 +92,13 @@ async function convertToMp3Temp(inputPath) {
     return outPath;
 }
 
-// Uploader Order: Catbox -> Uguu -> ImgBB (images) -> Tmpfiles -> Litterbox
+// Strict Uploader Order: Catbox -> Uguu -> ImgBB (images)
 async function uploadMediaUrl(filePath, fileName) {
     const fileBuf = await fs.readFile(filePath);
     const blob = new Blob([fileBuf]);
     const isImage = /\.(jpe?g|png|webp|gif|bmp)$/i.test(fileName);
 
-    // 1. Catbox (Permanent)
+    // 1. Catbox
     try {
         const form = new FormData();
         form.append('reqtype', 'fileupload');
@@ -143,39 +143,6 @@ async function uploadMediaUrl(filePath, fileName) {
             if (data?.success && imgUrl) return { url: imgUrl, host: 'ImgBB' };
         } catch {}
     }
-
-    // 4. Tmpfiles (Direct Link)
-    try {
-        const form = new FormData();
-        form.append('file', blob, fileName);
-        const res = await fetch('https://tmpfiles.org/api/v1/upload', {
-            method: 'POST',
-            body: form,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(20000)
-        });
-        const data = await res.json();
-        if (data?.data?.url) {
-            const direct = data.data.url.replace('http://', 'https://').replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-            return { url: direct, host: 'Tmpfiles' };
-        }
-    } catch {}
-
-    // 5. Litterbox (72h)
-    try {
-        const form = new FormData();
-        form.append('reqtype', 'fileupload');
-        form.append('time', '72h');
-        form.append('fileToUpload', blob, fileName);
-        const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
-            method: 'POST',
-            body: form,
-            headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(20000)
-        });
-        const text = (await res.text()).trim();
-        if (res.ok && text.startsWith('http')) return { url: text, host: 'Litterbox' };
-    } catch {}
 
     throw new Error('upload_failed');
 }
